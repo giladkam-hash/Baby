@@ -150,7 +150,7 @@ function rebuildClean() { rebuildClean_(sheet_()); }
  * (approve the permissions), then Deploy ← Manage deployments ← edit ← New version.
  * A trigger then runs notifyTick every minute. It reads only a small saved summary, not the sheet. */
 var NTFY = 'https://ntfy.sh/';
-var NVER = '10';
+var NVER = '11';
 /* the ntfy token: the script property NTFY_TOKEN, or any script property whose value looks like a token (tk_...) */
 function token_() {
   var all = PropertiesService.getScriptProperties().getProperties(), t = all.NTFY_TOKEN || '';
@@ -188,11 +188,9 @@ function mergeSetRaw_(cur, d, u) {
   return out;
 }
 function deriveSet_(d) {
-  return { u: d.u, every: +d.feedEvery || 0, leads: (Array.isArray(d.notifyLeads) ? d.notifyLeads : [d.notifyLead == null ? 10 : d.notifyLead]).map(Number).filter(function (v) { return v > 0; }), end: d.notifyEnd !== false, due: d.notifyDue !== false, water: d.notifyWater !== false,
+  return { u: d.u, every: +d.feedEvery || 0, leads: (Array.isArray(d.notifyLeads) ? d.notifyLeads : [d.notifyLead == null ? 10 : d.notifyLead]).map(Number).filter(function (v) { return v > 0; }), due: d.notifyDue !== false, water: d.notifyWater !== false,
     pain: d.notifyPain === true, gap: d.momGap || {}, app: d.appUrl || '', meds: d.notifyMeds !== false,
     topic: d.ntfy || '', tz: d.tz || 'Asia/Jerusalem', w: d.water || {},
-    merge: d.mergeMin == null ? 40 : +d.mergeMin, imm: d.notifyImmMin == null ? 30 : +d.notifyImmMin,
-    wait: +d.notifyWaitMin > 0 ? +d.notifyWaitMin : (+d.autoWaitMin > 0 ? +d.autoWaitMin : 10),
     daily: (d.daily || []).filter(function (x) { return x.notify !== false; }).map(function (x) { return { id: x.id, l: x.label, t: x.time, m: x.who === 'mom' ? 1 : 0 }; }) };
 }
 /* keeps: latest settings, whether a feeding timer runs, and the last ~2 days of feeds / water / medicine */
@@ -307,7 +305,7 @@ function diag_(err, run) {
   var st = nstat_ || {};
   var rows = [['גרסת קוד', NVER], ['ערוץ מוגדר', set.topic ? 'כן' : 'לא'], ['טוקן ntfy', token_() ? 'מוגדר (' + token_().slice(0, 5) + '…)' : 'חסר'], ['חשבון ntfy כפי ש-ntfy רואה אותו', acctText_(st.acct)],
     ['הנקה אחרונה הסתיימה', f ? t(f.e) : '—'], ['צד אחרון', f && f.s ? f.s : '—'], ['הנקה הבאה', f && set.every ? t(f.e + set.every * 36e5) : '—'],
-    ['טיימר הנקה פעיל', tim.feed ? 'כן' : 'לא'], ['שולח מיד מעל (דק׳ נטו)', set.imm == null ? '30' : String(set.imm)], ['המתנה אחרי הנקה קצרה (דק׳)', String(set.wait || 10)], ['התראה לפני (דק׳)', (set.leads || []).join(', ') || '—'],
+    ['טיימר הנקה פעיל', tim.feed ? 'כן' : 'לא'], ['התראה לפני (דק׳)', (set.leads || []).join(', ') || '—'],
     ['שורות שנקראו', P.getProperty('nrow') || '0'], ['התראות שהתקבלו / נדחו (מצטבר)', (st.ok || 0) + ' / ' + (st.fail || 0)],
     ['זמן ריצה היום (שניות) / ריצות', Math.round((run.ms || 0) / 1000) + ' / ' + (run.n || 0) + (run.skipped ? ' (דולגו ' + run.skipped + ')' : '')],
     ['שגיאה', err || '—'], ['', ''], ['התראות אחרונות (קוד 200 = התקבלה ב-ntfy)', '']].concat(log.slice().reverse().map(function (l) { return [l, '']; }));
@@ -332,30 +330,20 @@ function tick_() {
   var once = function (key, fn) { if (sent[key] || snoozed(key)) return; var ok = false; try { ok = fn() !== false; } catch (e) {} if (ok) sent[key] = now; };
   var app = set.app || '';
 
-  // feeding: "ended" note, X minutes before the next feed, and when it is due
+  // feeding: only two kinds of message per feed: "N minutes before" (the times chosen in settings) and "time to feed".
+  // "end" is always the latest feed, so when a feed is split (pause, then the other side) everything restarts from the last part.
   var feeds = list.filter(function (e) { return e.y === 'feed' || e.y === 'bottle'; }).sort(function (a, b) { return b.e - a.e; });
   if (feeds.length && !tim.feed) {
     var end = feeds[0].e, due = set.every ? end + set.every * 36e5 : 0;
-    // status note: right when the (last) feed ends, then again every 30 minutes until the next feed is due.
-    // "end" is always the latest feed, so when a feed is split (pause, then the other side) the schedule restarts from the last part.
     var lastBreast = feeds.filter(function (e) { return e.y === 'feed' && e.s; })[0];
     var nextSide = lastBreast ? ({ R: 'שמאל', L: 'ימין' })[lastBreast.s] || '' : '';
-    // the current feed = the latest feed plus earlier parts that started within "merge" minutes of the previous part's end
-    var grp = [feeds[0]], mg = (set.merge >= 0 ? set.merge : 40) * 6e4;
-    for (var gi = 1; gi < feeds.length; gi++) { if (grp[grp.length - 1].t - feeds[gi].e <= mg) grp.push(feeds[gi]); else break; }
-    var net = grp.reduce(function (a, e) { return a + (e.m || 0); }, 0);
-    // long feed (net minutes ≥ imm): announce right away; short feed: wait, since she may switch sides (a running timer also holds it)
-    var start = end + (net >= (set.imm || 30) ? 0 : (set.wait || 10) * 6e4);
-    var slot = Math.floor((now - start) / (30 * 6e4));
-    if (set.end && now >= start && (due ? now < due - 2 * 6e4 : slot === 0)) once('e' + NVER + ':' + end + ':' + slot, function () {
-      return send_(set.topic, 'הנקה הסתיימה ב-' + hm(end), [due ? 'הבאה ב-' + hm(due) : '', nextSide ? 'צד הבא: ' + nextSide : ''].filter(String).join(' · ') || 'נרשם ביומן', 4, ['baby_bottle'], null, app, 'feed-status'); });
     // several "minutes before" alerts; if more than one is already due (e.g. phone was offline), send only the closest one
     var hitL = (set.leads || []).filter(function (l) { return now >= due - l * 6e4; }).sort(function (a, b) { return a - b; });
     if (due && hitL.length && now < due) {
       var fresh = hitL.filter(function (l) { return !sent['p' + l + ':' + end]; });
       if (fresh.length) { hitL.forEach(function (l) { if (l !== fresh[0]) sent['p' + l + ':' + end] = now; });
         once('p' + fresh[0] + ':' + end, function () {
-          return send_(set.topic, 'הנקה בעוד ' + Math.max(1, Math.round((due - now) / 6e4)) + ' דק׳', 'הבאה ב-' + hm(due) + (nextSide ? ' · צד הבא: ' + nextSide : '') + ' · האחרונה הסתיימה ב-' + hm(end), 4, ['baby_bottle', 'alarm_clock'], null, app); }); }
+          return send_(set.topic, 'הנקה בעוד ' + Math.max(1, Math.round((due - now) / 6e4)) + ' דק׳', 'הבאה ב-' + hm(due) + (nextSide ? ' · צד הבא: ' + nextSide : '') + ' · האחרונה הסתיימה ב-' + hm(end), 4, ['baby_bottle', 'alarm_clock'], null, app, 'feed-status'); }); }
     }
     if (due && set.due && now >= due && now < due + 3 * 36e5) once('d' + end, function () {
       return send_(set.topic, 'הגיע הזמן להנקה', (nextSide ? 'צד הבא: ' + nextSide + ' · ' : '') + 'האחרונה הסתיימה ב-' + hm(end), 4, ['baby_bottle'], null, app, 'feed-status'); });
@@ -379,7 +367,8 @@ function tick_() {
     var a = mins_(w.start || '07:00'), b = mins_(w.end || '22:00'); if (b <= a) b = a + 16 * 60;
     if (nowM >= a + 60 && nowM <= b) {
       var exp = Math.floor(goal * (nowM - a) / (b - a) + 1e-9), cnt = today.filter(function (e) { return e.y === 'water'; }).reduce(function (s, e) { return s + (e.c || 1); }, 0);
-      if (exp - cnt >= 1) once('w' + day + ':' + exp, function () { return send_(set.topic, '💧 הגיע הזמן לבקבוק מים', 'שתית ' + cnt + ' מתוך ' + goal + '. לפי השעה כדאי להיות ב-' + exp + '.', 4, ['droplet'], null, app); });
+      var half = nowM < a + (b - a) / 2 ? 0 : 1;
+      if (exp - cnt >= 1) once('w' + day + ':' + half, function () { return send_(set.topic, '💧 הגיע הזמן לבקבוק מים', 'שתית ' + cnt + ' מתוך ' + goal + '. לפי השעה כדאי להיות ב-' + exp + '.', 4, ['droplet'], null, app); });
     }
   }
   Object.keys(sent).forEach(function (k) { if (sent[k] < now - 3 * 864e5) delete sent[k]; });

@@ -244,6 +244,21 @@ nav.tabs button.on{color:var(--accent)}
 .pcats{display:flex;gap:6px;flex-wrap:wrap;margin:0 -2px 12px;padding:2px}
 .pcats button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:8px 14px;font-size:14px}
 .pcats button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.daybtn{border:0;background:none;font:inherit;color:inherit;padding:4px 8px;border-radius:10px;cursor:pointer}
+.daybtn:active{background:var(--bg)}
+.calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px}
+.calnav b{font-family:var(--font-display);font-size:17px}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;direction:rtl}
+.calhead span{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
+.cd{aspect-ratio:1;border:1px solid var(--line);background:var(--bg);border-radius:12px;font-size:16px;position:relative;padding:0}
+.cd.has::after{content:"";position:absolute;bottom:5px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--accent)}
+.cd.today{border-color:var(--accent);font-weight:700}
+.cd.sel{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.cd.sel.has::after{background:var(--accent-ink)}
+.cd:disabled{opacity:.35}
+.amts{margin:2px 0 8px}
+.amt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0}
+.amt>span{font-size:14px;color:var(--muted)}
 .nsub{padding:2px 0 10px;border-bottom:1px solid var(--line)}
 .nrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .nrow:last-child{border-bottom:0}
@@ -326,6 +341,9 @@ const SIDE={R:'ימין',L:'שמאל',B:'שני הצדדים'};
 const RATING={good:'טובה',ok:'בינונית',hard:'קשה'};
 const MILK={breast:'חלב אם',formula:'תמ״ל',mix:'מעורב'};
 const KIND={pee:'פיפי',poo:'קקי',both:'פיפי + קקי'};
+const AMT={s:'מעט',m:'בינוני',l:'הרבה'};
+/* diaper text with the amounts, e.g. 'פיפי הרבה + קקי מעט' */
+const diaperTxt=e=>{const w=e.kind!=='poo'?(e.peeAmt?'פיפי '+AMT[e.peeAmt]:'פיפי'):'',d=e.kind!=='pee'?(e.pooAmt?'קקי '+AMT[e.pooAmt]:'קקי'):'';return [w,d].filter(Boolean).join(' + ')};
 const COLORS=[['yellow','צהוב','#E9C64A'],['mustard','חרדל','#C9A13A'],['green','ירוק','#7E9A4A'],['brown','חום','#8A5E3B'],['orange','כתום','#E39448'],['black','שחור','#2B2B2B'],['pale','לבן / אפור','#E6E3DA'],['red','אדום','#C4423C']];
 const FLAG_COLORS=['pale','red'];
 const FEED_TAGS=['נרדמה תוך כדי','פלטה','היצמדות קשה','כאב','רעבה מאוד','לסמן לרופאה'];
@@ -361,7 +379,7 @@ const round1=n=>Math.round(n*10)/10;
 const MOM=()=>(S.settings.momName||'').trim()||'אמא';
 /* minutes-before-feed alerts; several can be chosen (older settings kept a single number) */
 const leads=()=>{const s=S.settings;const a=Array.isArray(s.notifyLeads)?s.notifyLeads:(+s.notifyLead?[+s.notifyLead]:[]);return [...new Set(a.map(Number).filter(v=>v>0))].sort((x,y)=>y-x)};
-const DEF={notifyImmMin:30,notifyWaitMin:'',autoWaitMin:0,notifyDue:true,notifyPain:false,appUrl:'',notifyLead:10,notifyEnd:true,notifyWater:true,notifyMeds:true,ntfy:'',tz:'',mergeMin:40,momName:'',momExtra:[],name:'',birth:'',gapH:4,minWet:6,feedEvery:3,daily:[{id:'vitd',label:'ויטמין D',time:'09:00'}],meds:['ויטמין D'],lastVisit:'',features:{bottle:false,pump:false},momGap:{},water:{goal:0,ml:0,start:'07:00',end:'22:00'}};
+const DEF={notifyDue:true,notifyPain:false,appUrl:'',notifyLead:10,notifyWater:true,notifyMeds:true,ntfy:'',tz:'',mergeMin:40,momName:'',momExtra:[],name:'',birth:'',gapH:4,minWet:6,feedEvery:3,daily:[{id:'vitd',label:'ויטמין D',time:'09:00'}],meds:['ויטמין D'],lastVisit:'',features:{bottle:false,pump:false},momGap:{},water:{goal:0,ml:0,start:'07:00',end:'22:00'}};
 const S={days:{},questions:{},settings:{...DEF},timers:{feed:null,sleep:null},mode:'local'};
 const LS='babylog.v1';
 try{const raw=localStorage.getItem(LS);if(raw){const x=JSON.parse(raw);Object.assign(S,{days:x.days||{},questions:x.questions||{},settings:{...DEF,...(x.settings||{})},timers:x.timers||{feed:null,sleep:null}})}}catch(e){}
@@ -472,13 +490,6 @@ function recent(days){const out=[];const t=dayKey(Date.now());for(let i=days-1;i
 function lastOf(types){const ev=recent(4).filter(e=>types.includes(e.type));return ev[ev.length-1]||null}
 function nextSide(){const f=recent(4).filter(e=>e.type==='feed'&&e.side);const l=f[f.length-1];if(!l)return null;const s=l.lastSide||l.side;return s==='R'?'L':s==='L'?'R':null}
 /* breastfeeds that start within mergeMin minutes of the previous one's end are one feeding session */
-function autoWait(){
-  const gaps=[];feedSessions(recent(14)).forEach(g=>{for(let i=1;i<g.items.length;i++)gaps.push((g.items[i].t-feedEnd(g.items[i-1]))/6e4)});
-  const ok=gaps.filter(x=>x>=0);if(ok.length<3)return {min:0,n:ok.length};
-  return {min:Math.min(40,Math.max(5,Math.round(ok.reduce((a,b)=>a+b,0)/ok.length))),n:ok.length};
-}
-/* keeps settings.autoWaitMin in step with the data, so the server (which only sees settings) uses it */
-function syncAutoWait(){const a=autoWait().min;if(a&&a!==+S.settings.autoWaitMin){S.settings={...S.settings,autoWaitMin:a};saveSettings()}}
 function feedSessions(list){
   const gap=(+S.settings.mergeMin>=0?+S.settings.mergeMin:40)*6e4,out=[];
   list.filter(e=>e.type==='feed').sort((a,b)=>a.t-b.t).forEach(e=>{
@@ -525,7 +536,7 @@ function desc(e){
   if(e.type==='feed'){if(e.side)p.push(SIDE[e.side]);if(e.dur)p.push(durTxt(e.dur)+(feedPause(e)?' בפועל':''));const pz=feedPause(e);if(pz)p.push('השהייה '+durTxt(pz));if(e.rating)p.push(RATING[e.rating])}
   if(e.type==='bottle'){if(e.milk)p.push(MILK[e.milk]);if(e.ml)p.push(e.ml+' מ״ל')}
   if(e.type==='pump'){if(e.side)p.push(SIDE[e.side]);if(e.ml)p.push(e.ml+' מ״ל')}
-  if(e.type==='diaper'){p.push(KIND[e.kind]||'');if(e.color)p.push(colorName(e.color))}
+  if(e.type==='diaper'){p.push(diaperTxt(e)||KIND[e.kind]||'');if(e.color)p.push(colorName(e.color))}
   if(e.type==='sleep'){if(e.dur)p.push(durTxt(e.dur));if(e.end)p.push('עד '+hm(e.end))}
   if(e.type==='med')p.push(e.name||'');
   if(e.type==='mmed'){p.push(e.name||'');p.push(doseTxt(e))}
@@ -716,7 +727,7 @@ function sysNotify(body,kind){
   if(kind&&S.settings[kind]===false)return;
   try{if('Notification' in window&&Notification.permission==='granted')new Notification('יומן התינוקת',{body})}catch(e){}
 }
-const APP_VER='2026.11.21-d',SRV_NEED='10';
+const APP_VER='2026.11.30-a',SRV_NEED='11';
 /* Health of the phone-notification chain, read from the sheet script (ntfy enabled only). Problems are shown on the home screen. */
 let health={issues:[],bad:0,at:0};
 async function ntfyHealth(){
@@ -750,7 +761,6 @@ function feedPreAlert(){
   sysNotify(txt);
 }
 setInterval(feedPreAlert,30000);
-setTimeout(syncAutoWait,4000);
 setTimeout(()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(S.settings.ntfy&&z&&S.settings.tz!==z){S.settings={...S.settings,tz:z};saveSettings()}}catch(e){}},3000);setTimeout(feedPreAlert,5000);
 let notified={};
 function notifyCheck(){
@@ -760,9 +770,25 @@ function notifyCheck(){
 }
 
 /* ---------- log ---------- */
+/* monthly calendar: pick any day; back to earlier months; days with entries are marked */
+let calM=null;
+function calPick(k){logDayTouched=true;logDay=k;closeSheet();go('log');renderLog()}
+function renderCal(){
+  const today=dayKey(Date.now()),[y,m]=calM,first=new Date(y,m-1,1),nDays=new Date(y,m,0).getDate(),lead=first.getDay();
+  const isNow=y===+today.slice(0,4)&&m===+today.slice(5,7);
+  let cells='';for(let i=0;i<lead;i++)cells+='<span></span>';
+  for(let d=1;d<=nDays;d++){const k=y+'-'+pad(m)+'-'+pad(d),fut=k>today,has=eventsOn(k).length>0;
+    cells+=`<button type="button" class="cd${k===today?' today':''}${k===logDay?' sel':''}${has?' has':''}" data-calday="${k}" ${fut?'disabled':''}>${d}</button>`}
+  sheet.innerHTML=`<div class="sh-head"><h2 id="shTitle">בחירת יום</h2><button class="iconbtn" type="button" id="shClose" aria-label="סגירה">×</button></div>
+   <div class="calnav"><button class="btn small" type="button" data-calnav="-1" aria-label="חודש קודם">→</button><b>${first.toLocaleDateString('he-IL',{month:'long',year:'numeric'})}</b><button class="btn small" type="button" data-calnav="1" ${isNow?'disabled style="opacity:.4"':''} aria-label="חודש הבא">←</button></div>
+   <div class="calgrid calhead">${HD.map(x=>`<span>${x}</span>`).join('')}</div><div class="calgrid">${cells}</div>
+   <div class="sh-foot"><button class="btn pri" type="button" data-caltoday="1">היום</button></div>`;
+}
+function openCal(){const k=logDay||dayKey(Date.now());calM=[+k.slice(0,4),+k.slice(5,7)];F={type:'cal'};showSheet();renderCal()}
 function renderLog(){
   const k=logDay,list=eventsOn(k),st=stats(list),today=dayKey(Date.now());
-  let h=`<div class="daynav"><button class="btn small" type="button" data-day="-1">→ קודם</button><h2>${dayLabel(k)}</h2><button class="btn small" type="button" data-day="1" ${k>=today?'disabled style="opacity:.4"':''}>הבא ←</button></div>`;
+  let h=`<div class="daynav"><button class="btn small" type="button" data-day="-1">→ קודם</button><h2><button type="button" class="daybtn" data-cal="1" aria-label="פתיחת לוח שנה">📅 ${dayLabel(k)}</button></h2><button class="btn small" type="button" data-day="1" ${k>=today?'disabled style="opacity:.4"':''}>הבא ←</button></div>`;
+  if(k!==today)h+=`<div class="row" style="justify-content:center;margin:-4px 0 10px"><button class="btn small" type="button" data-caltoday="1">↩ קפיצה להיום</button></div>`;
   h+=`<div class="tiles"><div class="tile"><b class="num">${st.feeds+st.bottles}</b><span>${feat('bottle')?'האכלות':'הנקות'}</span></div><div class="tile"><b class="num">${st.wet}</b><span>רטובים</span></div><div class="tile"><b class="num">${st.dirty}</b><span>קקי</span></div><div class="tile"><b class="num">${durTxt(st.sleepMin).replace(' ש׳','').replace(' דק׳','′')}</b><span>שינה</span></div></div>`;
   h+=`<div class="card"><h2>ציר היום</h2>${timeline(list,k)}<div class="legend"><span><i style="background:var(--i-feed)"></i>הנקה</span>${feat('bottle')?'<span><i style="background:var(--i-bottle)"></i>בקבוק</span>':''}<span><i style="background:var(--i-diaper)"></i>חיתול</span><span><i style="background:var(--i-sleep)"></i>שינה</span></div></div>`;
   const fl=flagsFor(k);if(fl.length)h+=`<div class="flags" style="margin-bottom:12px"><h3>לתשומת לב</h3><ul>${fl.map(f=>`<li>${esc(f)}</li>`).join('')}</ul><small>סימון כללי בלבד, לא אבחנה.</small></div>`;
@@ -909,15 +935,10 @@ function renderPrefs(){
    <p class="note">התזכורות מופיעות כבאנר כשהיומן פתוח. איזה מהן יקפצו גם כהתראה בטלפון בוחרים בלשונית "התראות".</p>
    <div class="row" style="justify-content:space-between;margin-top:14px"><span>מסך דלוק בזמן טיימר הנקה</span><div class="seg"><button type="button" data-awake="1" class="${s.keepAwake!==false?'on':''}">פעיל</button><button type="button" data-awake="0" class="${s.keepAwake===false?'on':''}">כבוי</button></div></div></div>`;
   const nl=leads(),rems=(s.daily||[]);
-  h+=`<div class="card" data-cat="notif"><h2>על מה להתריע</h2><p class="note" style="margin-top:0">רק מה שמסומן "פעיל" יקפוץ כהתראה בטלפון. הבאנרים בתוך היומן נשארים בכל מקרה.</p>
+  h+=`<div class="card" data-cat="notif"><h2>על מה להתריע</h2><p class="note" style="margin-top:0">רק מה שמסומן "פעיל" יקפוץ כהתראה בטלפון. הבאנרים בתוך היומן נשארים בכל מקרה. ככל שיש פחות התראות, יש פחות סיכוי להיתקל במכסה של ntfy.</p>
    <label class="f">לפני ההנקה הבאה (אפשר לבחור כמה)</label><div class="seg">${[0,5,10,15,20,30].map(v=>`<button type="button" data-lead="${v}" aria-pressed="${v?nl.includes(v):!nl.length}" class="${v?(nl.includes(v)?'on':''):(nl.length?'':'on')}">${v?v+' דק׳':'כבוי'}</button>`).join('')}</div>
    <p class="note" style="margin-bottom:4px">לפי "תזכורת ${feedWord()} אחרי" בלשונית תזכורות, מסיום ההנקה האחרונה.</p>
    ${nrow('הגיע הזמן להנקה','notifyDue')}
-   ${nrow('הנקה הסתיימה (עם שעת ההנקה הבאה)','notifyEnd')}
-   ${s.notifyEnd!==false?(()=>{const a=autoWait();return `<div class="nsub">
-     <label class="f" for="pImm">שולחים מיד אם ההנקה נמשכה לפחות (דק׳ נטו, בלי השהיות)</label><input class="in" type="number" inputmode="numeric" min="0" id="pImm" value="${s.notifyImmMin??30}">
-     <label class="f" for="pWait">אחרת מחכים (דק׳) כדי לראות אם תמשיך לצד השני</label><input class="in" type="number" inputmode="numeric" min="0" id="pWait" value="${+s.notifyWaitMin>0?+s.notifyWaitMin:''}" placeholder="${a.min?'אוטומטי: '+a.min:'אוטומטי: 10'}">
-     <p class="note">ריק = אוטומטי: ממוצע ההפסקה בין חלקים של הנקה מפוצלת ב-14 הימים האחרונים${a.min?' ('+a.min+' דק׳, לפי '+a.n+' הפסקות)':' (עד שיהיו לפחות 3 הפסקות: 10 דק׳)'}. אם בזמן ההמתנה מופעל טיימר הנקה, ההתראה מחכה לסוף ההנקה החדשה.</p></div>`})():''}
    ${nrow('מים ל'+MOM()+' כשהקצב מאחור','notifyWater')}
    ${nrow('תרופה לשיכוך כאבים: אפשר לקחת שוב','notifyPain',false)}
    ${rems.length?`<label class="f">תזכורות יומיות</label>${rems.map(r=>`<div class="nrow"><span>${esc(r.label)} ${r.who==='mom'?'('+esc(MOM())+')':'(תינוקת)'} · <span class="num">${esc(r.time)}</span></span><div class="seg"><button type="button" data-rnot="${r.id}" data-v="1" class="${r.notify!==false?'on':''}">פעיל</button><button type="button" data-rnot="${r.id}" data-v="0" class="${r.notify===false?'on':''}">כבוי</button></div></div>`).join('')}`:''}
@@ -1080,7 +1101,7 @@ let restoreArm=false,scriptCode='';
 const HEAD=['מזהה','עודכן','מצב','תאריך','שעה','סוג','צד','משך (דק׳)','כמות (מ״ל)','סוג חלב','חיתול','צבע','איך הייתה','פריט / משקל','תגיות','הערה','תמונות','נתונים מלאים (לשחזור)'];
 function rowOf(e,j){
   const u=e.u||e.t,d=new Date(e.t);
-  return [e.id,new Date(u).toLocaleString('he-IL'),e.del?'נמחק':'פעיל',d.toLocaleDateString('he-IL'),hm(e.t),T[e.type]?T[e.type].l:e.type,SIDE[e.side]||'',e.dur||'',e.ml||'',MILK[e.milk]||'',KIND[e.kind]||'',e.color?colorName(e.color):'',RATING[e.rating]||'',e.type==='weight'?(e.kg||''):e.type==='mmed'?[e.name,doseTxt(e)].filter(Boolean).join(' '):e.type==='water'?'בקבוק':(e.name||''),(e.tags||[]).join(', '),e.note||'',(e.photos||[]).length||'',j||''];
+  return [e.id,new Date(u).toLocaleString('he-IL'),e.del?'נמחק':'פעיל',d.toLocaleDateString('he-IL'),hm(e.t),T[e.type]?T[e.type].l:e.type,SIDE[e.side]||'',e.dur||'',e.ml||'',MILK[e.milk]||'',e.type==='diaper'?diaperTxt(e):(KIND[e.kind]||''),e.color?colorName(e.color):'',RATING[e.rating]||'',e.type==='weight'?(e.kg||''):e.type==='mmed'?[e.name,doseTxt(e)].filter(Boolean).join(' '):e.type==='water'?'בקבוק':(e.name||''),(e.tags||[]).join(', '),e.note||'',(e.photos||[]).length||'',j||''];
 }
 function renderPrefsSafe(){if(tab==='prefs'&&!document.activeElement?.closest('#v-prefs input,#v-prefs textarea'))renderPrefs()}
 
@@ -1134,6 +1155,8 @@ function renderReview(){
   if(F.type==='mmed'&&PAIN.includes(e.name)&&momGap(e.name)){const prev=recent(3).filter(x=>x.type==='mmed'&&x.name===e.name&&x.t<e.t).pop();
     if(prev&&e.t-prev.t<momGap(e.name)*36e5)h+=`<div class="warn">⚠️ עברו רק ${durTxt((e.t-prev.t)/6e4)} מהמנה הקודמת של ${esc(e.name)} (המרווח שהגדרתם: ${momGap(e.name)} ש׳). אפשר לשמור בכל זאת.</div>`}
   const fl=FLOWS[F.type],tagStep=fl&&fl.find(x=>x.tags);
+  if(F.type==='diaper'){const amt=(k,l)=>`<div class="amt"><span>${l}</span><div class="seg">${Object.entries(AMT).map(([v,t])=>`<button type="button" data-amt="${k}:${v}" class="${F.d[k]===v?'on':''}">${t}</button>`).join('')}</div></div>`;
+    h+=`<div class="amts">${F.d.kind!=='poo'?amt('peeAmt','כמה פיפי? (לא חובה)'):''}${F.d.kind!=='pee'?amt('pooAmt','כמה קקי? (לא חובה)'):''}</div>`}
   h+=noteBlock(tagStep);
   h+=`<div class="sh-foot"><button class="btn pri" type="button" id="rvSave" style="flex-basis:100%">✓ אישור ושמירה</button><button class="btn" type="button" id="shBack2">→ חזרה לשינוי</button><button class="btn dang" type="button" id="rvDel">מחיקת הדיווח</button></div>`;
   sheet.innerHTML=h;
@@ -1159,7 +1182,6 @@ function commit(extra){
   if(!e.tags||!e.tags.length)delete e.tags;if(!e.note)delete e.note;if(!e.photos||!e.photos.length)delete e.photos;
   putEvent(e);closeSheet();
   if(fromFeed){S.timers={...S.timers,feed:null};saveTimers()}
-  if(e.type==='feed')setTimeout(syncAutoWait,500);
   if(fromSleep){S.timers={...S.timers,sleep:null};saveTimers()}
   toast('נשמר: '+T[e.type].l+(desc(e)?' · '+desc(e):''),'ביטול',()=>removeEvent(e));
   if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}
@@ -1289,7 +1311,7 @@ function renderEdit(){
   if(t==='feed'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}"><label class="f">איך הייתה</label>${segH('rating',RATING,e.rating)}`}
   if(t==='bottle'){h+=`<label class="f">סוג</label>${segH('milk',MILK,e.milk)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">`}
   if(t==='pump'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">`}
-  if(t==='diaper'){h+=`<label class="f">סוג</label>${segH('kind',KIND,e.kind)}<label class="f">צבע</label>${segH('color',Object.fromEntries([['','ללא'],...COLORS.map(c=>[c[0],c[1]])]),e.color||'')}`}
+  if(t==='diaper'){h+=`<label class="f">סוג</label>${segH('kind',KIND,e.kind)}<label class="f">כמות פיפי</label>${segH('peeAmt',{'':'לא צוין',...AMT},e.peeAmt||'')}<label class="f">כמות קקי</label>${segH('pooAmt',{'':'לא צוין',...AMT},e.pooAmt||'')}<label class="f">צבע</label>${segH('color',Object.fromEntries([['','ללא'],...COLORS.map(c=>[c[0],c[1]])]),e.color||'')}`}
   if(t==='sleep'){h+=`<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}">`}
   if(t==='med'){h+=`<label class="f" for="eName">מה ניתן</label><input class="in" id="eName" value="${esc(e.name||'')}">`}
   if(t==='mmed'){h+=`<label class="f" for="eName">תרופה</label><input class="in" id="eName" value="${esc(e.name||'')}"><label class="f" for="eDose">מינון${e.unit||momDose(e.name)?' ('+(e.unit||momDose(e.name).u)+')':''}</label><input class="in" type="number" inputmode="decimal" id="eDose" value="${e.dose||''}">`}
@@ -1330,6 +1352,10 @@ document.addEventListener('click',ev=>{
   if(d.dismiss){localOnly.dismiss[d.dismiss]=dayKey(Date.now());persistUI();renderAll();return}
   if(d.momtake){const n=d.momtake;if(momDose(n)){openFlow('mmed');F.d.name=n;F.hist=[0];F.i=1;renderStep()}else{const e={id:uid(),type:'mmed',name:n,t:Date.now()};putEvent(e);toast('נרשם: '+n,'ביטול',()=>removeEvent(e))}return}
   if(d.givemed){putEvent({id:uid(),type:'med',name:d.givemed,t:Date.now()});toast('נרשם: '+d.givemed);return}
+  if(d.cal){openCal();return}
+  if(d.caltoday){if(F&&F.type==='cal')closeSheet();logDayTouched=false;logDay=dayKey(Date.now());go('log');renderLog();return}
+  if(d.calnav&&F&&F.type==='cal'){let [y,m]=calM;m+=+d.calnav;if(m<1){m=12;y--}if(m>12){m=1;y++}const t=dayKey(Date.now());if(y*12+m>+t.slice(0,4)*12+ +t.slice(5,7))return;calM=[y,m];renderCal();return}
+  if(d.calday&&F&&F.type==='cal'){calPick(d.calday);return}
   if(d.day){logDayTouched=true;logDay=addDays(logDay,+d.day);if(logDay>dayKey(Date.now()))logDay=dayKey(Date.now());renderLog();return}
   if(d.edit){openEdit(d.edit,d.k);return}
   if(d.tr){trendDays=+d.tr;renderTrends();return}
@@ -1373,6 +1399,7 @@ document.addEventListener('click',ev=>{
   if(el.id==='shClose'||el.id==='shClose2'){closeSheet();return}
   if(el.id==='shBack'||el.id==='shBack2'){backStep();return}
   if(el.id==='goNext'){keepNote();goNext();return}
+  if(d.amt){keepNote();const [k,v]=d.amt.split(':');F.d[k]=F.d[k]===v?undefined:v;renderReview();return}
   if(el.id==='rvSave'){commit();return}
   if(el.id==='rvDel'){keepNote();F.delAsk=1;renderReview();return}
   if(el.id==='rvDelNo'){F.delAsk=0;renderReview();return}
@@ -1451,8 +1478,6 @@ document.addEventListener('change',ev=>{
   if(el.id==='pMom'){S.settings={...S.settings,momName:el.value.trim()};saveSettings();return}
   if(el.id==='pBirth'){S.settings={...S.settings,birth:el.value};saveSettings();return}
   if(el.id==='pGap'){S.settings={...S.settings,gapH:+el.value||0};saveSettings();return}
-  if(el.id==='pImm'){S.settings={...S.settings,notifyImmMin:Math.max(0,+el.value||0)};saveSettings();return}
-  if(el.id==='pWait'){const v=String(el.value).trim();S.settings={...S.settings,notifyWaitMin:v===''?'':Math.max(1,+v||0)};saveSettings();renderPrefs();return}
   if(el.id==='pMerge'){S.settings={...S.settings,mergeMin:Math.max(0,+el.value||0)};saveSettings();return}
   if(el.id==='pWet'){S.settings={...S.settings,minWet:+el.value||0};saveSettings();return}
   if(el.dataset.water){const k=el.dataset.water,v=k==='start'||k==='end'?el.value:Math.max(0,+el.value||0);if((k==='start'||k==='end')&&!v)return;S.settings={...S.settings,water:{...wSet(),[k]:v}};saveSettings();return}

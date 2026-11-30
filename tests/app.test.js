@@ -8,7 +8,7 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
   const browser = await chromium.launch(); const newPage = async (setup, nstatus) => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'he-IL' }), p = await ctx.newPage(); p.errs = [];
     p.on('pageerror', e => p.errs.push(e.message));
-    await p.route('https://script.google.com/**', route => { const u = new URL(route.request().url()), a = u.searchParams.get('action'); const body = a === 'nstatus' ? (nstatus || { ok: true, ver: '10', last: Date.now(), trigger: true, token: true, topic: true, sendOk: 3, sendFail: 0, lastOk: Date.now(), lastFail: 0, runSec: 120 }) : { ok: true, total: 0, rows: [] }; route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }); });
+    await p.route('https://script.google.com/**', route => { const u = new URL(route.request().url()), a = u.searchParams.get('action'); const body = a === 'nstatus' ? (nstatus || { ok: true, ver: '11', last: Date.now(), trigger: true, token: true, topic: true, sendOk: 3, sendFail: 0, lastOk: Date.now(), lastFail: 0, runSec: 120 }) : { ok: true, total: 0, rows: [] }; route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }); });
     await p.goto(base); if (setup) { await p.evaluate(setup); await p.reload(); } await p.waitForTimeout(600); return p;
   };
   const withCfg = extra => `(()=>{localStorage.setItem('babylog.v1.cfg',JSON.stringify({url:'https://script.google.com/macros/s/x/exec'}));localStorage.setItem('babylog.v1',JSON.stringify({days:{},questions:{},settings:${JSON.stringify(extra)},timers:{}}))})()`;
@@ -37,7 +37,7 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
     const p = await newPage(withCfg({ ntfy: 'chan' })); await p.evaluate(() => checkHealth()); await p.evaluate(() => checkHealth()); await p.waitForTimeout(300); assert.strictEqual(await p.locator('.banner:has-text("לא תקינות")').count(), 0);
   });
   await test('health: banner appears (after two failed checks) when the server stopped', async () => {
-    const p = await newPage(withCfg({ ntfy: 'chan' }), { ok: true, ver: '10', last: Date.now() - 40 * 6e4, trigger: true, token: true, topic: true });
+    const p = await newPage(withCfg({ ntfy: 'chan' }), { ok: true, ver: '11', last: Date.now() - 40 * 6e4, trigger: true, token: true, topic: true });
     await p.evaluate(() => checkHealth()); await p.evaluate(() => checkHealth()); await p.waitForTimeout(300); const t = await p.locator('.banner:has-text("לא תקינות")').first().textContent(); assert.ok(t.includes('לא בודק'), t);
   });
   await test('health: old server code and missing token are reported', async () => {
@@ -55,6 +55,29 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
   await test('weight calculation: mother+baby minus mother, with confirmation', async () => {
     const p = await newPage(withCfg({ momName: 'קרן', name: 'נועה' })); await p.click('[data-open="weight"]'); await p.click('[data-wmode="calc"]'); await p.locator('#wMom').pressSequentially('62.4'); await p.locator('#wBoth').pressSequentially('65.5');
     assert.strictEqual(await p.inputValue('#wBaby'), '3.100'); await p.click('#wOk'); await p.click('#wSave'); await p.waitForTimeout(300); assert.strictEqual(await p.evaluate(() => lastWeight().kg), 3.1);
+  });
+  await test('diaper: amounts are optional on the review screen, saved, shown in the log and editable', async () => {
+    const p = await newPage(); await p.click('[data-open="diaper"]'); await p.click('[data-pick="both"]'); await p.click('#goNext'); await p.waitForTimeout(200);
+    assert.strictEqual(await p.locator('#sheet .amt').count(), 2); await p.click('[data-amt="peeAmt:l"]'); await p.click('[data-amt="pooAmt:s"]'); await p.click('#rvSave'); await p.waitForTimeout(300);
+    const e = await p.evaluate(() => Object.values(S.days).flatMap(d => Object.values(d.ev))[0]); assert.strictEqual(e.peeAmt, 'l'); assert.strictEqual(e.pooAmt, 's');
+    await p.click('#tabs button:nth-child(2)'); await p.waitForTimeout(300); assert.ok((await p.locator('.list li').first().textContent()).includes('פיפי הרבה + קקי מעט'));
+    await p.click('button.edit'); await p.waitForTimeout(200); assert.strictEqual(await p.locator('[data-segname="peeAmt"] button.on').textContent(), 'הרבה');
+  });
+  await test('diaper: pee only skips the amount for poo; saving without amounts still works', async () => {
+    const p = await newPage(); await p.click('[data-open="diaper"]'); await p.click('[data-pick="pee"]'); await p.waitForTimeout(200);
+    assert.strictEqual(await p.locator('[data-amt^="pooAmt"]').count(), 0); await p.click('#rvSave'); await p.waitForTimeout(300); assert.strictEqual(await p.evaluate(() => Object.values(S.days).flatMap(d => Object.values(d.ev))[0].peeAmt), undefined);
+  });
+  await test('calendar: open from the day title, jump to a day in this month and an earlier month, and back to today', async () => {
+    const p = await newPage(); await p.evaluate(() => { const d = new Date(); d.setMonth(d.getMonth() - 1, 10); const k = dayKey(d.getTime()), t = d.getTime(); S.days[k] = { date: k, ev: { x: { id: 'x', type: 'diaper', kind: 'pee', t, u: t } } }; });
+    await p.click('#tabs button:nth-child(2)'); await p.waitForTimeout(200); assert.strictEqual(await p.locator('[data-caltoday]').count(), 0, 'no jump button on today');
+    await p.click('[data-cal]'); await p.waitForTimeout(200); assert.strictEqual(await p.locator('[data-calnav="1"]').isDisabled(), true, 'cannot go past this month');
+    await p.click('[data-calnav="-1"]'); await p.waitForTimeout(100); assert.strictEqual(await p.locator('.cd.has').count(), 1, 'a day with entries is marked'); await p.click('.cd.has'); await p.waitForTimeout(300);
+    assert.ok((await p.locator('#v-log h2').first().textContent()).includes('10.'), 'jumped to the 10th of last month'); assert.strictEqual(await p.locator('#sheet.on').count(), 0);
+    await p.click('[data-caltoday]'); await p.waitForTimeout(200); assert.ok((await p.locator('#v-log h2').first().textContent()).includes('היום'));
+    await p.click('[data-cal]'); await p.click('.cd:not([disabled]):first-child'); await p.waitForTimeout(200); await p.click('[data-cal]'); await p.click('#sheet [data-caltoday]'); await p.waitForTimeout(200); assert.ok((await p.locator('#v-log h2').first().textContent()).includes('היום'));
+  });
+  await test('notification settings no longer show the removed feed-ended options', async () => {
+    const p = await newPage(withCfg({ ntfy: 'chan' })); await p.click('#tabs button:nth-child(5)'); await p.click('[data-pcat="notif"]'); const t = await p.locator('#v-prefs').textContent(); assert.ok(!t.includes('הנקה הסתיימה') && !t.includes('כדי לראות אם תמשיך') && t.includes('הגיע הזמן להנקה'));
   });
   await test('screen stays awake through pause and the review, and is released after saving', async () => {
     const p = await newPage(); await p.addInitScript(() => { window.__wl = { req: 0, rel: 0 }; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__wl.req++; return { addEventListener() {}, release: async () => { window.__wl.rel++; } }; } } }); }); await p.reload(); await p.waitForTimeout(400);
