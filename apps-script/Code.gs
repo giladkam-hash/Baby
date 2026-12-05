@@ -150,7 +150,7 @@ function rebuildClean() { rebuildClean_(sheet_()); }
  * (approve the permissions), then Deploy ← Manage deployments ← edit ← New version.
  * A trigger then runs notifyTick every minute. It reads only a small saved summary, not the sheet. */
 var NTFY = 'https://ntfy.sh/';
-var NVER = '11';
+var NVER = '12';
 /* the ntfy token: the script property NTFY_TOKEN, or any script property whose value looks like a token (tk_...) */
 function token_() {
   var all = PropertiesService.getScriptProperties().getProperties(), t = all.NTFY_TOKEN || '';
@@ -255,6 +255,8 @@ function acctText_(a) {
 /* Sends one notification. seq (optional) lets a newer notification replace the previous one with the same id. */
 function send_(topic, title, message, prio, tags, btns, click, seq) {
   if (!topic) return false;
+  // after a rejection wait 1, 2, 4, 8, then 15 minutes before trying again (no HTTP call at all while waiting)
+  if (nstat_.pauseUntil && Date.now() < nstat_.pauseUntil) return false;
   var msg = { topic: topic, title: title, message: message, priority: prio || 3, tags: tags || [] };
   if (click) msg.click = click;
   if (seq) msg.sequence_id = seq;
@@ -267,8 +269,9 @@ function send_(topic, title, message, prio, tags, btns, click, seq) {
   nlog_.push(title + ' → ' + code + (body ? ' ' + body : ''));
   var ok = code >= 200 && code < 300;
   nstat_[ok ? 'ok' : 'fail'] = (nstat_[ok ? 'ok' : 'fail'] || 0) + 1;
+  nstat_.cf = ok ? 0 : (nstat_.cf || 0) + 1; nstat_.pauseUntil = ok ? 0 : Date.now() + Math.min(15, Math.pow(2, nstat_.cf - 1)) * 6e4;
   nstat_[ok ? 'lastOk' : 'lastFail'] = Date.now();
-  if (!ok) { nstat_.err = (code + ' ' + body).slice(0, 120); if (!nstat_.probedThisTick) { nstat_.probedThisTick = 1; try { acct_(true); } catch (e) {} } }
+  if (!ok) { nstat_.err = (code + ' ' + body).slice(0, 120); if (!nstat_.probedThisTick && (!nstat_.acct || Date.now() - nstat_.acct.t > 10 * 6e4)) { nstat_.probedThisTick = 1; try { acct_(true); } catch (e) {} } }
   return ok;
 }
 function mins_(hhmm) { var a = String(hhmm || '00:00').split(':'); return (+a[0] || 0) * 60 + (+a[1] || 0); }
@@ -337,15 +340,16 @@ function tick_() {
     var end = feeds[0].e, due = set.every ? end + set.every * 36e5 : 0;
     var lastBreast = feeds.filter(function (e) { return e.y === 'feed' && e.s; })[0];
     var nextSide = lastBreast ? ({ R: 'שמאל', L: 'ימין' })[lastBreast.s] || '' : '';
-    // several "minutes before" alerts; if more than one is already due (e.g. phone was offline), send only the closest one
-    var hitL = (set.leads || []).filter(function (l) { return now >= due - l * 6e4; }).sort(function (a, b) { return a - b; });
-    if (due && hitL.length && now < due) {
+    // "before" message(s): it states the feed TIME (not minutes left) and is skipped if it could not go out within 4 minutes
+    var hitL = (set.leads || []).filter(function (l) { var at = due - l * 6e4; return due && now >= at && now <= at + 4 * 6e4 && now < due; }).sort(function (a, b) { return a - b; });
+    if (hitL.length) {
       var fresh = hitL.filter(function (l) { return !sent['p' + l + ':' + end]; });
       if (fresh.length) { hitL.forEach(function (l) { if (l !== fresh[0]) sent['p' + l + ':' + end] = now; });
         once('p' + fresh[0] + ':' + end, function () {
-          return send_(set.topic, 'הנקה בעוד ' + Math.max(1, Math.round((due - now) / 6e4)) + ' דק׳', 'הבאה ב-' + hm(due) + (nextSide ? ' · צד הבא: ' + nextSide : '') + ' · האחרונה הסתיימה ב-' + hm(end), 4, ['baby_bottle', 'alarm_clock'], null, app, 'feed-status'); }); }
+          return send_(set.topic, 'הנקה ב-' + hm(due), (nextSide ? 'צד הבא: ' + nextSide + ' · ' : '') + 'האחרונה הסתיימה ב-' + hm(end), 4, ['baby_bottle'], null, app, 'feed-status'); }); }
     }
-    if (due && set.due && now >= due && now < due + 3 * 36e5) once('d' + end, function () {
+    // "time to feed": once; not sent if it is more than 20 minutes late
+    if (due && set.due && now >= due && now < due + 20 * 6e4) once('d' + end, function () {
       return send_(set.topic, 'הגיע הזמן להנקה', (nextSide ? 'צד הבא: ' + nextSide + ' · ' : '') + 'האחרונה הסתיימה ב-' + hm(end), 4, ['baby_bottle'], null, app, 'feed-status'); });
   }
   // daily vitamins / medicine, once a day each, until 3 hours after the set time

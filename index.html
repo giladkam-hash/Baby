@@ -727,7 +727,7 @@ function sysNotify(body,kind){
   if(kind&&S.settings[kind]===false)return;
   try{if('Notification' in window&&Notification.permission==='granted')new Notification('יומן התינוקת',{body})}catch(e){}
 }
-const APP_VER='2026.11.30-a',SRV_NEED='11';
+const APP_VER='2026.12.05-a',SRV_NEED='12';
 /* Health of the phone-notification chain, read from the sheet script (ntfy enabled only). Problems are shown on the home screen. */
 let health={issues:[],bad:0,at:0};
 async function ntfyHealth(){
@@ -937,7 +937,7 @@ function renderPrefs(){
   const nl=leads(),rems=(s.daily||[]);
   h+=`<div class="card" data-cat="notif"><h2>על מה להתריע</h2><p class="note" style="margin-top:0">רק מה שמסומן "פעיל" יקפוץ כהתראה בטלפון. הבאנרים בתוך היומן נשארים בכל מקרה. ככל שיש פחות התראות, יש פחות סיכוי להיתקל במכסה של ntfy.</p>
    <label class="f">לפני ההנקה הבאה (אפשר לבחור כמה)</label><div class="seg">${[0,5,10,15,20,30].map(v=>`<button type="button" data-lead="${v}" aria-pressed="${v?nl.includes(v):!nl.length}" class="${v?(nl.includes(v)?'on':''):(nl.length?'':'on')}">${v?v+' דק׳':'כבוי'}</button>`).join('')}</div>
-   <p class="note" style="margin-bottom:4px">לפי "תזכורת ${feedWord()} אחרי" בלשונית תזכורות, מסיום ההנקה האחרונה.</p>
+   <p class="note" style="margin-bottom:4px">לפי "תזכורת ${feedWord()} אחרי" בלשונית תזכורות, מסיום ההנקה האחרונה. ההודעה כוללת את שעת ההנקה, לא ספירה לאחור. כדי לקבל הודעה אחת בלבד, בשעת ההנקה, בוחרים "כבוי".</p>
    ${nrow('הגיע הזמן להנקה','notifyDue')}
    ${nrow('מים ל'+MOM()+' כשהקצב מאחור','notifyWater')}
    ${nrow('תרופה לשיכוך כאבים: אפשר לקחת שוב','notifyPain',false)}

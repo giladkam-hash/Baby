@@ -6,7 +6,7 @@ const run = (e, from, to, T0, hooks = {}) => { for (let m = from; m <= to; m++) 
 
 test('a feed cycle sends exactly two messages: "N minutes before" and "time to feed" (no end note, no repeats)', () => {
   const e = fresh({ feedEvery: 1, notifyLeads: [15], notifyDue: true }), T0 = e.now; run(e, 0, 140, T0, { 5: () => e.feed('a', 'L', -30, 5, 35, T0) });
-  assert.strictEqual(e.sent.length, 2, e.titles().join(' | ')); assert.ok(e.sent[0].title.startsWith('הנקה בעוד')); assert.strictEqual(e.sent[1].title, 'הגיע הזמן להנקה');
+  assert.strictEqual(e.sent.length, 2, e.titles().join(' | ')); assert.ok(/^הנקה ב-\d\d:\d\d$/.test(e.sent[0].title), e.sent[0].title); assert.strictEqual(e.sent[1].title, 'הגיע הזמן להנקה');
   assert.ok(e.sent.every(m => m.sequence_id === 'feed-status')); assert.ok(e.sent[0].message.includes('צד הבא: ימין'));
 });
 test('nothing is sent right after a feed ends', () => {
@@ -22,7 +22,7 @@ test('split feed: the schedule restarts from the end of the LAST part', () => {
 });
 test('pre-feed alerts at 15 and 10 minutes plus the due message, once each', () => {
   const e = fresh({ feedEvery: 1, notifyLeads: [15, 10], notifyDue: true }), T0 = e.now; run(e, 0, 100, T0, { 5: () => e.feed('a', 'L', -30, 5, 35, T0) });
-  assert.deepStrictEqual(e.titles().map(t => t.replace(/\d+ דק׳/, 'N דק׳')), ['הנקה בעוד N דק׳', 'הנקה בעוד N דק׳', 'הגיע הזמן להנקה']);
+  assert.deepStrictEqual(e.titles().map(t => t.replace(/\d\d:\d\d/, 'HH:MM')), ['הנקה ב-HH:MM', 'הנקה ב-HH:MM', 'הגיע הזמן להנקה']);
 });
 test('a rejected send (429) is retried and delivered exactly once', () => {
   const e = fresh({ feedEvery: 0.5, notifyLeads: [15], notifyDue: false }), T0 = e.now; let fails = 2; e.status = () => (fails-- > 0 ? 429 : 200); run(e, 0, 40, T0, { 5: () => e.feed('a', 'L', -30, 5, 35, T0) });
@@ -60,5 +60,14 @@ test('ntfy account is probed (cached), reported to the app, and refreshed after 
   const e = fresh({ feedEvery: 0.5, notifyLeads: [15] }), T0 = e.now; run(e, 0, 3, T0); assert.strictEqual(e.accountCalls, 1);
   let st = JSON.parse(e.api.doGet({ parameter: { action: 'nstatus' } })); assert.strictEqual(st.acct.role, 'user'); assert.ok(st.acctText.includes('נוצלו 4 מתוך 250'));
   e.status = 429; e.account = { code: 401, body: { error: 'unauthorized' } }; e.feed('a', 'L', -20, 0, 20, T0); run(e, 4, 20, T0, {}); st = JSON.parse(e.api.doGet({ parameter: { action: 'nstatus' } })); assert.strictEqual(st.acct.code, 401); assert.ok(st.acctText.includes('לא תקין'));
+});
+test('a rejecting ntfy is not hammered: attempts back off (1,2,4,8,15 minutes)', () => {
+  const e = fresh({ feedEvery: 1, notifyLeads: [15], notifyDue: true }), T0 = e.now; let calls = 0; e.status = () => { calls++; return 429; };
+  run(e, 0, 120, T0, { 5: () => e.feed('a', 'L', -30, 5, 35, T0) }); assert.ok(calls <= 12, 'too many attempts: ' + calls);
+});
+test('a stale message is skipped: "before" after 4 minutes late, "time to feed" after 20', () => {
+  const e = fresh({ feedEvery: 1, notifyLeads: [15], notifyDue: true }), T0 = e.now; e.feed('a', 'L', -30, 5, 35, T0);
+  e.now = T0 + 5 * 6e4 + 60 * 6e4 - 15 * 6e4 + 10 * 6e4; e.tick(); assert.strictEqual(e.sent.length, 0, 'before-message sent 10 minutes late');
+  e.now = T0 + 5 * 6e4 + 60 * 6e4 + 25 * 6e4; e.tick(); assert.strictEqual(e.sent.length, 0, 'due-message sent 25 minutes late');
 });
 console.log(`\n${passed} passed`);
