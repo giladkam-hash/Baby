@@ -74,7 +74,7 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
     await p.click('[data-calnav="-1"]'); await p.waitForTimeout(100); assert.strictEqual(await p.locator('.cd.has').count(), 1, 'a day with entries is marked'); await p.click('.cd.has'); await p.waitForTimeout(300);
     assert.ok((await p.locator('#v-log h2').first().textContent()).includes('10.'), 'jumped to the 10th of last month'); assert.strictEqual(await p.locator('#sheet.on').count(), 0);
     await p.click('[data-caltoday]'); await p.waitForTimeout(200); assert.ok((await p.locator('#v-log h2').first().textContent()).includes('היום'));
-    await p.click('[data-cal]'); await p.click('.cd:not([disabled]):first-child'); await p.waitForTimeout(200); await p.click('[data-cal]'); await p.click('#sheet [data-caltoday]'); await p.waitForTimeout(200); assert.ok((await p.locator('#v-log h2').first().textContent()).includes('היום'));
+    await p.click('[data-cal]'); await p.locator('.cd:not([disabled])').first().click(); await p.waitForTimeout(200); await p.click('[data-cal]'); await p.click('#sheet [data-caltoday]'); await p.waitForTimeout(200); assert.ok((await p.locator('#v-log h2').first().textContent()).includes('היום'));
   });
   await test('notification settings no longer show the removed feed-ended options', async () => {
     const p = await newPage(withCfg({ ntfy: 'chan' })); await p.click('#tabs button:nth-child(5)'); await p.click('[data-pcat="notif"]'); const t = await p.locator('#v-prefs').textContent(); assert.ok(!t.includes('הנקה הסתיימה') && !t.includes('כדי לראות אם תמשיך') && t.includes('הגיע הזמן להנקה'));
@@ -86,6 +86,49 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
     await p.click('#tPause'); await p.waitForTimeout(400); w = await p.evaluate(() => window.__wl); assert.strictEqual(w.rel, 0, 'not released on pause');
     await p.click('#tPause'); await p.click('#tStop'); await p.waitForTimeout(400); w = await p.evaluate(() => window.__wl); assert.strictEqual(w.rel, 0, 'not released on the review screen');
     await p.click('#goNext'); await p.click('#rvSave'); await p.waitForTimeout(600); w = await p.evaluate(() => window.__wl); assert.strictEqual(w.rel, 1, 'released after saving');
+  });
+
+  await test('silicone shield: defaults to without, remembers the last choice, saved on the feed', async () => {
+    const p = await newPage(); await p.click('[data-open="feed"]'); await p.waitForSelector('.silrow');
+    assert.strictEqual(await p.locator('.silrow button.on').getAttribute('data-sil'), '0');
+    await p.click('.silrow [data-sil="1"]'); await p.click('[data-pick="R"]'); await p.click('[data-pick="15"]'); await p.click('#goNext'); await p.click('#rvSave'); await p.waitForTimeout(400);
+    const e = await p.evaluate(() => Object.values(S.days).flatMap(d => Object.values(d.ev)).find(x => x.type === 'feed'));
+    assert.strictEqual(e.sil, '1'); assert.strictEqual(await p.evaluate(() => localOnly.lastSil), '1');
+    await p.click('[data-open="feed"]'); await p.waitForSelector('.silrow');
+    assert.strictEqual(await p.locator('.silrow button.on').getAttribute('data-sil'), '1', 'remembers the last choice');
+  });
+  await test('feed timer keeps minutes per side (pauses excluded) and the silicone choice', async () => {
+    const p = await newPage(); await p.click('[data-open="feed"]'); await p.click('[data-pick="R"]'); await p.click('[data-pick="timer"]'); await p.waitForTimeout(300);
+    await p.evaluate(() => { const n = Date.now(); S.timers = { ...S.timers, feed: { ...S.timers.feed, start: n - 40 * 6e4, since: n - 20 * 6e4, acc: { R: 0, L: 0 }, pausedMs: 0 } }; saveTimers(); });
+    await p.click('[data-tside="L"]'); await p.waitForTimeout(200);
+    await p.evaluate(() => { const n = Date.now(); S.timers = { ...S.timers, feed: { ...S.timers.feed, since: n - 10 * 6e4 } }; saveTimers(); });
+    await p.click('.silrow [data-sil="1"]'); await p.click('#tStop'); await p.waitForTimeout(300);
+    const d = await p.evaluate(() => F.d); assert.strictEqual(d.side, 'B'); assert.strictEqual(d.durR, 20); assert.strictEqual(d.durL, 10); assert.strictEqual(d.sil, '1');
+  });
+  await test('an older running timer (without per-side fields) still finishes normally', async () => {
+    const p = await newPage(withCfg({})); await p.evaluate(() => { const n = Date.now(); S.timers = { feed: { start: n - 12 * 6e4, cur: 'L', used: ['R', 'L'], note: '' }, sleep: null, u: n }; persist(); }); await p.reload(); await p.waitForTimeout(500);
+    await p.click('[data-open="feedtimer"]'); await p.click('#tStop'); await p.waitForTimeout(300);
+    const d = await p.evaluate(() => F.d); assert.strictEqual(d.side, 'B'); assert.strictEqual(d.durR, undefined); assert.ok(d.dur >= 11);
+  });
+  await test('trends: minutes per side by silicone mode, and unknown split is reported', async () => {
+    const p = await newPage(); await p.evaluate(() => { const n = Date.now(); const f = (i, o) => putEvent({ id: 'f' + i, type: 'feed', t: n - i * 36e5, dur: 20, end: n - i * 36e5 + 20 * 6e4, tags: [], ...o });
+      f(1, { side: 'R', sil: '1' }); f(2, { side: 'L' }); f(3, { side: 'B', durR: 8, durL: 6, sil: '1' }); f(30, { side: 'B' }); });
+    const r = await p.evaluate(() => { const l = Object.values(S.days).flatMap(d => Object.values(d.ev)); return ['all', 'sil', 'nosil'].map(m => sideMin(l, m)); });
+    assert.deepStrictEqual(r[0], { R: 28, L: 26, unk: 20 }); assert.deepStrictEqual(r[1], { R: 28, L: 6, unk: 0 }); assert.deepStrictEqual(r[2], { R: 0, L: 20, unk: 20 });
+    await p.click('#tabs button:nth-child(3)'); await p.click('[data-sm="sil"]'); const t = await p.locator('#v-trends').textContent(); assert.ok(t.includes('דקות הנקה לכל צד') && t.includes('ללא פיטמה') && t.includes('עם פיטמה'));
+    assert.deepStrictEqual(p.errs, []);
+  });
+  await test('poop colours: card renders, range options grow with age (23 days -> 30)', async () => {
+    const p = await newPage(); const age = a => p.evaluate(a => { S.settings = { ...S.settings, birth: dayKey(Date.now() - a * 864e5) }; return pooOpts().map(x => x[0]); }, a);
+    assert.deepStrictEqual(await age(22), [7, 14, 21]); assert.deepStrictEqual(await age(23), [7, 14, 21, 30]); assert.deepStrictEqual(await age(38), [7, 14, 21, 30, 45]);
+    await p.evaluate(() => { const n = Date.now(); [['yellow', 1], ['green', 2], ['red', 3], ['', 5]].forEach(([c, i]) => putEvent({ id: 'd' + i, type: 'diaper', kind: 'poo', t: n - i * 864e5 / 2, color: c || undefined, tags: [] })); });
+    await p.click('#tabs button:nth-child(3)'); let t = await p.locator('#v-trends').textContent(); assert.ok(t.includes('צבעי קקי') && t.includes('צהוב') && t.includes('אדום') && t.includes('לא צוין'));
+    await p.click('[data-pd="21"]'); await p.locator('[data-pbar]').nth(20).click(); const cap = await p.locator('#cap-poo').textContent(); assert.ok(cap.length > 5);
+    assert.deepStrictEqual(p.errs, []);
+  });
+  await test('editing a two-sided feed keeps or drops the per-side minutes sensibly', async () => {
+    const p = await newPage(); const r = await p.evaluate(() => { F = { edit: { type: 'feed', side: 'B', dur: 30, durR: 20, durL: 10, t: Date.now(), tags: [] } }; const a = readEdit(); const x = [a.durR, a.durL]; F.edit.side = 'R'; const b = readEdit(); return [x, b.durR]; });
+    assert.deepStrictEqual(r[0], [20, 10]); assert.strictEqual(r[1], undefined);
   });
   await browser.close(); server.close(); console.log(`\n${passed} passed`);
 })();

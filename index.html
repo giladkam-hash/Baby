@@ -244,6 +244,7 @@ nav.tabs button.on{color:var(--accent)}
 .pcats{display:flex;gap:6px;flex-wrap:wrap;margin:0 -2px 12px;padding:2px}
 .pcats button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:8px 14px;font-size:14px}
 .pcats button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.silrow{display:flex;align-items:center;gap:10px;margin:2px 0 8px;font-size:14px;color:var(--muted)}.silrow .seg{flex:1}
 .daybtn{border:0;background:none;font:inherit;color:inherit;padding:4px 8px;border-radius:10px;cursor:pointer}
 .daybtn:active{background:var(--bg)}
 .calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px}
@@ -533,7 +534,7 @@ function flagsFor(k){
 const colorName=c=>(COLORS.find(x=>x[0]===c)||[0,c||''])[1];
 function desc(e){
   const p=[];
-  if(e.type==='feed'){if(e.side)p.push(SIDE[e.side]);if(e.dur)p.push(durTxt(e.dur)+(feedPause(e)?' בפועל':''));const pz=feedPause(e);if(pz)p.push('השהייה '+durTxt(pz));if(e.rating)p.push(RATING[e.rating])}
+  if(e.type==='feed'){if(e.side)p.push(SIDE[e.side]);if(e.dur)p.push(durTxt(e.dur)+(feedPause(e)?' בפועל':''));const pz=feedPause(e);if(pz)p.push('השהייה '+durTxt(pz));if(e.sil==='1')p.push('עם פיטמה');if(e.rating)p.push(RATING[e.rating])}
   if(e.type==='bottle'){if(e.milk)p.push(MILK[e.milk]);if(e.ml)p.push(e.ml+' מ״ל')}
   if(e.type==='pump'){if(e.side)p.push(SIDE[e.side]);if(e.ml)p.push(e.ml+' מ״ל')}
   if(e.type==='diaper'){p.push(diaperTxt(e)||KIND[e.kind]||'');if(e.color)p.push(colorName(e.color))}
@@ -606,7 +607,7 @@ function hideToast(){$('#toast').classList.remove('on')}
 
 /* ---------- tabs ---------- */
 const TABS=[['home','בית'],['log','יומן'],['trends','מגמות'],['doctor','לרופאה'],['prefs','הגדרות']];
-let tab='home', logDay=dayKey(Date.now()), trendDays=7;
+let tab='home', logDay=dayKey(Date.now()), trendDays=7, sideMode='all', pooDays=14;
 $('#tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-tab="${k}" id="tab-${k}">${IC[k==='doctor'?'q':k]}<span>${l}</span></button>`).join('');
 $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)};
 function go(t){tab=t;document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));if(t==='log'&&!logDayTouched)logDay=dayKey(Date.now());renderAll();try{if(location.hash!=='#'+t)history.replaceState(null,'','#'+t)}catch(e){}window.scrollTo(0,0)}
@@ -727,7 +728,7 @@ function sysNotify(body,kind){
   if(kind&&S.settings[kind]===false)return;
   try{if('Notification' in window&&Notification.permission==='granted')new Notification('יומן התינוקת',{body})}catch(e){}
 }
-const APP_VER='2026.12.05-a',SRV_NEED='12';
+const APP_VER='2026.12.10-a',SRV_NEED='12';
 /* Health of the phone-notification chain, read from the sheet script (ntfy enabled only). Problems are shown on the home screen. */
 let health={issues:[],bad:0,at:0};
 async function ntfyHealth(){
@@ -846,11 +847,56 @@ function renderTrends(){
   if(feat('bottle'))h+=chartCard('bottle','מ״ל בבקבוקים ביום',[{v:ss.map(s=>s.bottleMl),c:'var(--i-bottle)'}],lbl,keys,v=>v+' מ״ל');
   if(feat('pump'))h+=chartCard('pump','מ״ל בשאיבה ביום',[{v:ss.map(s=>s.pumpMl),c:'var(--i-pump)'}],lbl,keys,v=>v+' מ״ל');
   if(wGoal()||ss.some(s=>s.water))h+=chartCard('water','בקבוקי מים ביום ('+MOM()+')'+(wGoal()?' · יעד '+wGoal():''),[{v:ss.map(s=>s.water),c:'var(--i-bottle)'}],lbl,keys,v=>v+' בקבוקים');
+  h+=sideMinCard(keys,lbl);
+  h+=pooCard();
   const sides=ss.reduce((a,s)=>({R:a.R+s.R,L:a.L+s.L,B:a.B+s.B}),{R:0,L:0,B:0});
   h+=`<div class="card"><h2>פיזור צדדים בהנקה</h2><div class="num">ימין ${sides.R} · שמאל ${sides.L} · שניהם ${sides.B}</div></div>`;
   h+=weightCard();
   $('#v-trends').innerHTML=h;
 }
+/* minutes per breast per day, optionally only with / without a silicone nipple shield */
+function sideMin(list,mode){const o={R:0,L:0,unk:0};for(const e of list){if(e.type!=='feed')continue;const sil=e.sil==='1';if(mode==='sil'&&!sil)continue;if(mode==='nosil'&&sil)continue;const dur=+e.dur||0;
+  if(e.durR!=null||e.durL!=null){o.R+=+e.durR||0;o.L+=+e.durL||0}else if(e.side==='R'||e.side==='L')o[e.side]+=dur;else o.unk+=dur}return o}
+function sideMinCard(keys,lbl){
+  const per=keys.map(k=>sideMin(eventsOn(k),sideMode)),unk=per.reduce((a,x)=>a+x.unk,0),tot=per.reduce((a,x)=>a+x.R+x.L,0);
+  const seg=`<div class="seg" style="margin:0 0 8px">${[['nosil','ללא פיטמה'],['sil','עם פיטמה'],['all','סה״כ']].map(([v,l])=>`<button type="button" data-sm="${v}" class="${sideMode===v?'on':''}">${l}</button>`).join('')}</div>`;
+  let c=chartCard('sidemin','דקות הנקה לכל צד',[{n:'ימין',v:per.map(x=>x.R),c:'var(--accent)'},{n:'שמאל',v:per.map(x=>x.L),c:'var(--i-bottle)'}],lbl,keys,v=>v+' דק׳');
+  c=c.replace('</h2>','</h2>'+seg);
+  const nb=sideMode==='nosil'?' כולל הנקות שלא סומן בהן אם הייתה פיטמה.':'';
+  return c.replace(/<\/div>$/,`<div class="note" style="margin-top:6px">סה״כ בתקופה: <b class="num">${tot}</b> דק׳${unk?` · עוד ${unk} דק׳ מהנקות משני צדדים בלי פירוט לא נכללו`:''}.${nb}</div></div>`);
+}
+/* poop colour strip: one column per day, one block per poop, coloured by what was recorded */
+const POO_MILE=[[30,'30 יום'],[45,'45 יום'],[60,'60 יום'],[90,'3 חודשים'],[120,'4 חודשים'],[180,'6 חודשים'],[270,'9 חודשים'],[365,'שנה']];
+function ageDays(){
+  if(S.settings.birth)return Math.floor((keyToDate(dayKey(Date.now()))-keyToDate(S.settings.birth))/864e5);
+  const ks=Object.keys(S.days).sort();return ks.length?Math.floor((keyToDate(dayKey(Date.now()))-keyToDate(ks[0]))/864e5):0;
+}
+function pooOpts(){const a=ageDays();return [[7,'7 ימים'],[14,'14 ימים'],[21,'21 ימים'],...POO_MILE.filter(([m])=>a>=m-7)]}
+let pooData=null;
+function pooCard(){
+  const opts=pooOpts();if(!opts.some(([n])=>n===pooDays))pooDays=14;
+  const today=dayKey(Date.now()),N=pooDays,keys=[];for(let i=N-1;i>=0;i--)keys.push(addDays(today,-i));
+  const per=keys.map(k=>eventsOn(k).filter(e=>e.type==='diaper'&&e.kind!=='pee').sort((a,b)=>a.t-b.t));
+  pooData={keys,per};
+  const W=340,H=170,top=18,base=H-24,mx=Math.max(4,...per.map(x=>x.length)),slot=(W-8)/N,bw=Math.max(2,Math.min(26,slot*0.78)),bh=(base-top)/mx,gap=bh>6?1.5:0.5;
+  let sv=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="צבעי קקי לפי יום">`;
+  per.forEach((list,i)=>{
+    const cx=4+slot*i+slot/2;
+    sv+=`<rect x="${cx-slot/2}" y="0" width="${slot}" height="${H}" fill="transparent" data-pbar="${i}" style="cursor:pointer"/>`;
+    list.forEach((e,j)=>{const col=(COLORS.find(c=>c[0]===e.color)||[])[2],y=base-(j+1)*bh+gap/2;
+      sv+=col?`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${Math.max(1,bh-gap)}" rx="${Math.min(4,bw/2,bh/2)}" fill="${col}" pointer-events="none"/>`:`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${Math.max(1,bh-gap)}" rx="${Math.min(4,bw/2,bh/2)}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 2" pointer-events="none"/>`});
+    if(list.some(e=>FLAG_COLORS.includes(e.color)))sv+=`<text x="${cx}" y="12" font-size="11" text-anchor="middle" pointer-events="none">⚠️</text>`;
+    const step=N<=14?1:N<=21?2:Math.ceil(N/8),d=keyToDate(keys[i]);
+    if((N-1-i)%step===0)sv+=`<text x="${cx}" y="${H-8}" font-size="10" text-anchor="middle" fill="${i===N-1?'var(--ink)':'var(--muted)'}" pointer-events="none">${N<=7?HD[d.getDay()]:d.getDate()+'.'+(d.getMonth()+1)}</text>`;
+  });
+  sv+=`<line x1="4" x2="${W-4}" y1="${base}" y2="${base}" stroke="var(--muted)" stroke-width="1"/></svg>`;
+  const cnt={},all=per.flat();all.forEach(e=>{const k=e.color||'';cnt[k]=(cnt[k]||0)+1});
+  const chips=COLORS.filter(c=>cnt[c[0]]).sort((a,b)=>cnt[b[0]]-cnt[a[0]]).map(c=>`<span><i style="background:${c[2]}"></i>${c[1]} · ${cnt[c[0]]}</span>`).join('')+(cnt['']?`<span><i style="background:none;border:1px dashed var(--muted)"></i>לא צוין · ${cnt['']}</span>`:'');
+  const top1=COLORS.filter(c=>cnt[c[0]]).sort((a,b)=>cnt[b[0]]-cnt[a[0]])[0];
+  const seg=`<div class="seg" style="margin:0 0 8px;flex-wrap:wrap">${opts.map(([n,l])=>`<button type="button" data-pd="${n}" class="${pooDays===n?'on':''}">${l}</button>`).join('')}</div>`;
+  return `<div class="card chart"><h2>צבעי קקי</h2>${seg}${all.length?sv:'<div class="empty">אין עדיין חיתולי קקי בתקופה הזאת.</div>'}${all.length?`<div class="legend">${chips}</div>`:''}<div class="cap" id="cap-poo">${all.length?(top1?'הצבע הנפוץ: <b>'+top1[1]+'</b> ('+cnt[top1[0]]+' מתוך '+all.length+')':'')+' <span class="note">(הקישו על עמודה לפרטים · כל קוביה היא חיתול קקי)</span>':''}</div></div>`;
+}
+function pooCap(i){const k=pooData.keys[i],l=pooData.per[i];return dayLabel(k)+': '+(l.length?l.map(e=>hm(e.t)+' '+(e.color?colorName(e.color):'צבע לא צוין')+(e.pooAmt?' · '+AMT[e.pooAmt]:'')).join(' · '):'אין קקי')}
 /* weight over time: all weighings ever recorded (not limited to 7/14 days) */
 function weightCard(){
   const w=[];for(const k in S.days)for(const id in S.days[k].ev){const e=S.days[k].ev[id];if(e&&!e.del&&e.type==='weight'&&+e.kg)w.push(e)}
@@ -1058,6 +1104,7 @@ function openFlow(type){
   if(type==='feedtimer'){F={type:'feed',d:{type:'feed'},i:0,off:0,timerView:1};showSheet();renderTimer();return}
   if(type==='feed'&&S.timers.feed){openFlow('feedtimer');return}
   F={type,i:0,d:{type,tags:[]},off:0,hist:[]};
+  if(type==='feed')F.d.sil=localOnly.lastSil||'0';
   showSheet();
   if(type==='sleep')return sleepStep();
   if(type==='weight')return weightStep();
@@ -1101,7 +1148,7 @@ let restoreArm=false,scriptCode='';
 const HEAD=['מזהה','עודכן','מצב','תאריך','שעה','סוג','צד','משך (דק׳)','כמות (מ״ל)','סוג חלב','חיתול','צבע','איך הייתה','פריט / משקל','תגיות','הערה','תמונות','נתונים מלאים (לשחזור)'];
 function rowOf(e,j){
   const u=e.u||e.t,d=new Date(e.t);
-  return [e.id,new Date(u).toLocaleString('he-IL'),e.del?'נמחק':'פעיל',d.toLocaleDateString('he-IL'),hm(e.t),T[e.type]?T[e.type].l:e.type,SIDE[e.side]||'',e.dur||'',e.ml||'',MILK[e.milk]||'',e.type==='diaper'?diaperTxt(e):(KIND[e.kind]||''),e.color?colorName(e.color):'',RATING[e.rating]||'',e.type==='weight'?(e.kg||''):e.type==='mmed'?[e.name,doseTxt(e)].filter(Boolean).join(' '):e.type==='water'?'בקבוק':(e.name||''),(e.tags||[]).join(', '),e.note||'',(e.photos||[]).length||'',j||''];
+  return [e.id,new Date(u).toLocaleString('he-IL'),e.del?'נמחק':'פעיל',d.toLocaleDateString('he-IL'),hm(e.t),T[e.type]?T[e.type].l:e.type,SIDE[e.side]||'',e.dur||'',e.ml||'',MILK[e.milk]||'',e.type==='diaper'?diaperTxt(e):(KIND[e.kind]||''),e.color?colorName(e.color):'',RATING[e.rating]||'',e.type==='weight'?(e.kg||''):e.type==='mmed'?[e.name,doseTxt(e)].filter(Boolean).join(' '):e.type==='water'?'בקבוק':(e.name||''),[...(e.tags||[]),...(e.sil==='1'?['פיטמת סיליקון']:[])].join(', '),e.note||'',(e.photos||[]).length||'',j||''];
 }
 function renderPrefsSafe(){if(tab==='prefs'&&!document.activeElement?.closest('#v-prefs input,#v-prefs textarea'))renderPrefs()}
 
@@ -1114,6 +1161,7 @@ function renderStep(){
   const dots=flow.length>1?`<span class="dots">${flow.map((_,j)=>`<i class="${j<=F.i?'on':''}"></i>`).join('')}</span>`:'';
   let h=head(T[F.type].l,F.type,dots)+(F.d.t!=null?'':whenRow(F.type==='mmed'?'מתי נלקח:':undefined));
   const cur=F.d[st.k];
+  if(F.type==='feed')h+=silRow(F.d.sil);
   h+=`<h3 class="q">${st.q}</h3><div class="opts ${st.cls||''}">${st.opts().filter(o=>!(o.v==='timer'&&F.fromFeed)).map(o=>`<button type="button" class="opt${o.wide?' wide':''}${o.hi?' hi':''}${o.sug&&cur==null?' sug':''}${cur!=null&&String(cur)===String(o.v)?' sel':''}" data-pick="${esc(o.v)}">${o.sw?`<span class="sw" style="background:${o.sw}"></span>`:''}${esc(o.l)}${o.sub?`<small>${esc(o.sub)}</small>`:''}</button>`).join('')}</div>`;
   if(F.other===st.k)h+=`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input class="in" ${st.k==='name'?'type="text" autocomplete="off"':'type="number" inputmode="decimal"'} id="otherIn" placeholder="${st.k==='dur'?'דקות':st.k==='ml'?'מ״ל':st.k==='dose'?((momDose(F.d.name)||{}).u||'מינון'):st.k==='name'?'שם התרופה':''}" ${st.k==='name'?'type="text"':''}><button class="btn pri" type="button" id="otherOk">אישור</button></div>`;
   h+=noteBlock(st);
@@ -1157,6 +1205,7 @@ function renderReview(){
   const fl=FLOWS[F.type],tagStep=fl&&fl.find(x=>x.tags);
   if(F.type==='diaper'){const amt=(k,l)=>`<div class="amt"><span>${l}</span><div class="seg">${Object.entries(AMT).map(([v,t])=>`<button type="button" data-amt="${k}:${v}" class="${F.d[k]===v?'on':''}">${t}</button>`).join('')}</div></div>`;
     h+=`<div class="amts">${F.d.kind!=='poo'?amt('peeAmt','כמה פיפי? (לא חובה)'):''}${F.d.kind!=='pee'?amt('pooAmt','כמה קקי? (לא חובה)'):''}</div>`}
+  if(F.type==='feed')h+=silRow(F.d.sil);
   h+=noteBlock(tagStep);
   h+=`<div class="sh-foot"><button class="btn pri" type="button" id="rvSave" style="flex-basis:100%">✓ אישור ושמירה</button><button class="btn" type="button" id="shBack2">→ חזרה לשינוי</button><button class="btn dang" type="button" id="rvDel">מחיקת הדיווח</button></div>`;
   sheet.innerHTML=h;
@@ -1180,6 +1229,7 @@ function commit(extra){
   if(e.type==='mmed'&&e.dose&&!e.unit){const m=momDose(e.name);if(m)e.unit=m.u}
   if(e.type==='mmed'&&e.name&&!momNames().includes(e.name)){S.settings={...S.settings,momExtra:[...(S.settings.momExtra||[]),e.name].slice(-10)};saveSettings()}
   if(!e.tags||!e.tags.length)delete e.tags;if(!e.note)delete e.note;if(!e.photos||!e.photos.length)delete e.photos;
+  if(e.type==='feed'&&e.sil){localOnly.lastSil=e.sil;persistUI()}
   putEvent(e);closeSheet();
   if(fromFeed){S.timers={...S.timers,feed:null};saveTimers()}
   if(fromSleep){S.timers={...S.timers,sleep:null};saveTimers()}
@@ -1200,9 +1250,12 @@ document.addEventListener('visibilitychange',()=>{wl=document.hidden?null:wl;wak
 /* elapsed feeding time, not counting pauses (older timers have no pause fields) */
 const feedMs=tf=>Math.max(0,(tf.paused||Date.now())-tf.start-(tf.pausedMs||0));
 const clockAttr=tf=>tf.paused?'':` data-clock="${tf.start+(tf.pausedMs||0)}"`;
+const silRow=cur=>`<div class="silrow"><span>פיטמת סיליקון:</span><div class="seg"><button type="button" data-sil="0" class="${String(cur||'0')==='0'?'on':''}">ללא</button><button type="button" data-sil="1" class="${String(cur)==='1'?'on':''}">עם</button></div></div>`;
+/* per-side active time: acc = ms already counted per side, since = when the current side's running stretch began (null while paused) */
+function tfAdvance(tf,now){if(!tf.acc||tf.since==null)return tf;return {...tf,acc:{...tf.acc,[tf.cur]:(tf.acc[tf.cur]||0)+Math.max(0,now-tf.since)},since:now}}
 function startFeedTimer(){
   const side=F.d.side==='B'||!F.d.side?(nextSide()||'L'):F.d.side;
-  S.timers={...S.timers,feed:{start:getT(),cur:side,used:[side],note:''}};saveTimers();
+  S.timers={...S.timers,feed:{start:getT(),cur:side,used:[side],note:'',acc:{R:0,L:0},since:getT(),sil:F.d.sil||localOnly.lastSil||'0'}};saveTimers();
   F.timerView=1;renderTimer();
 }
 function renderTimer(){
@@ -1213,7 +1266,7 @@ function renderTimer(){
      <div class="opts"><button type="button" class="opt" id="tCancelNo">לא, להמשיך</button><button type="button" class="opt danger" id="tCancelYes">כן, לבטל</button></div></div>`;
     sheet.innerHTML=h;return;
   }
-  h+=`<div class="timer num${tf.paused?' paused':''}"${clockAttr(tf)}>${clock(feedMs(tf))}</div><div class="timer-sub">${tf.paused?'<b>מושהה</b> · ':''}התחילה ב-${hm(tf.start)} · צד נוכחי: <b>${SIDE[tf.cur]}</b></div>
+  h+=`<div class="timer num${tf.paused?' paused':''}"${clockAttr(tf)}>${clock(feedMs(tf))}</div><div class="timer-sub">${tf.paused?'<b>מושהה</b> · ':''}התחילה ב-${hm(tf.start)} · צד נוכחי: <b>${SIDE[tf.cur]}</b></div>${silRow(tf.sil)}
    <div class="opts"><button type="button" class="opt${tf.cur==='R'?' hi':''}" data-tside="R">ימין</button><button type="button" class="opt${tf.cur==='L'?' hi':''}" data-tside="L">שמאל</button>
    <button type="button" class="opt" id="tPause">${tf.paused?'▶ המשך':'❚❚ השהייה'}</button><button type="button" class="opt hi" id="tStop">סיום הנקה</button></div>
    <div class="sh-foot"><button class="btn" type="button" id="shClose2">סגירה (הטיימר ממשיך)</button><button class="btn dang" type="button" id="tCancel">ביטול הטיימר</button></div>`;
@@ -1221,8 +1274,8 @@ function renderTimer(){
 }
 function stopFeedTimer(){
   const tf=S.timers.feed;if(!tf)return;const end=tf.paused||Date.now();
-  const used=[...new Set(tf.used)];
-  F={type:'feed',i:2,d:{type:'feed',tags:[],t:tf.start,end,dur:Math.max(1,Math.round(feedMs(tf)/6e4)),side:used.length>1?'B':used[0],lastSide:tf.cur},off:0,hist:[0,1],rateAfter:1,fromFeed:1};
+  const used=[...new Set(tf.used)],tfe=tf.paused?tf:tfAdvance(tf,end),both=used.length>1&&tfe.acc;
+  F={type:'feed',i:2,d:{type:'feed',tags:[],t:tf.start,end,dur:Math.max(1,Math.round(feedMs(tf)/6e4)),side:used.length>1?'B':used[0],lastSide:tf.cur,sil:tf.sil||localOnly.lastSil||'0',...(both?{durR:Math.round((tfe.acc.R||0)/6e4),durL:Math.round((tfe.acc.L||0)/6e4)}:{})},off:0,hist:[0,1],rateAfter:1,fromFeed:1};
   renderStep();
 }
 
@@ -1308,7 +1361,7 @@ function renderEdit(){
   const e=F.edit,t=e.type;
   let h=head('עריכת '+T[t].l,t);
   h+=`<label class="f" for="eT">${t==='sleep'?'נרדמה':'שעה'}</label><input class="in" type="datetime-local" id="eT" value="${dtLocal(e.t)}">`;
-  if(t==='feed'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}"><label class="f">איך הייתה</label>${segH('rating',RATING,e.rating)}`}
+  if(t==='feed'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}"><label class="f">איך הייתה</label>${segH('rating',RATING,e.rating)}<label class="f">פיטמת סיליקון</label>${segH('sil',{'':'לא צוין','0':'ללא','1':'עם'},e.sil||'')}`}
   if(t==='bottle'){h+=`<label class="f">סוג</label>${segH('milk',MILK,e.milk)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">`}
   if(t==='pump'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">`}
   if(t==='diaper'){h+=`<label class="f">סוג</label>${segH('kind',KIND,e.kind)}<label class="f">כמות פיפי</label>${segH('peeAmt',{'':'לא צוין',...AMT},e.peeAmt||'')}<label class="f">כמות קקי</label>${segH('pooAmt',{'':'לא צוין',...AMT},e.pooAmt||'')}<label class="f">צבע</label>${segH('color',Object.fromEntries([['','ללא'],...COLORS.map(c=>[c[0],c[1]])]),e.color||'')}`}
@@ -1334,12 +1387,13 @@ function readEdit(){
   e.note=(v('eNote')||'').trim();
   if(e.type==='sleep'&&e.dur)e.end=e.t+e.dur*6e4;
   if(e.type==='feed'&&e.end&&e.dur)e.end=e.t+e.dur*6e4;
+  if(e.type==='feed'&&e.durR!=null){if(e.side!=='B'){delete e.durR;delete e.durL}else{const tot=(+e.durR||0)+(+e.durL||0);if(tot&&e.dur&&e.dur!==tot){e.durR=Math.round(e.durR*e.dur/tot);e.durL=e.dur-e.durR}}}
   return e;
 }
 
 /* ---------- events ---------- */
 document.addEventListener('click',ev=>{
-  const el=ev.target.closest('button,[data-bar],a,[data-view]');if(!el)return;
+  const el=ev.target.closest('button,[data-bar],[data-pbar],a,[data-view]');if(!el)return;
   const d=el.dataset;
   if(d.view){const im=el.tagName==='IMG'?el:el.querySelector('img');if(im&&im.src){$('#viewerImg').src=im.src;$('#viewer').classList.add('on')}return}
   if(d.addph){$('#phIn').click();return}
@@ -1359,6 +1413,12 @@ document.addEventListener('click',ev=>{
   if(d.day){logDayTouched=true;logDay=addDays(logDay,+d.day);if(logDay>dayKey(Date.now()))logDay=dayKey(Date.now());renderLog();return}
   if(d.edit){openEdit(d.edit,d.k);return}
   if(d.tr){trendDays=+d.tr;renderTrends();return}
+  if(d.sm){sideMode=d.sm;renderTrends();return}
+  if(d.pd){pooDays=+d.pd;renderTrends();return}
+  if(d.pbar!==undefined){const c=document.getElementById('cap-poo');if(c)c.innerHTML=pooCap(+d.pbar);return}
+  if(d.sil!==undefined&&!el.closest('[data-segname]')){
+    if(F&&F.timerView&&S.timers.feed){S.timers={...S.timers,feed:{...S.timers.feed,sil:d.sil}};saveTimers();renderTimer();return}
+    if(F&&F.d){F.d.sil=d.sil;localOnly.lastSil=d.sil;persistUI();if(F.review)renderReview();else renderStep()}return}
   if(d.bar){const c=document.getElementById('cap-'+d.bar);if(c)c.innerHTML=capText(d.bar,+d.i);return}
   if(d.copy){copyText(document.getElementById(d.copy).textContent);return}
   if(d.qdel){delQ(d.qdel);return}
@@ -1410,10 +1470,10 @@ document.addEventListener('click',ev=>{
   if(el.id==='noteOpen'){F.noteOpen=1;el.outerHTML=`<label class="f" for="shNote">הערה</label><textarea class="in" id="shNote" placeholder="הערה קצרה"></textarea>`;$('#shNote').focus();return}
   if(el.id==='saveNow'){finish();return}
   if(el.id==='otherOk'){const v=$('#otherIn').value.trim();if(v)pick(v);return}
-  if(d.tside){const tf=S.timers.feed;S.timers={...S.timers,feed:{...tf,cur:d.tside,used:[...tf.used,d.tside]}};saveTimers();renderTimer();return}
+  if(d.tside){const tf0=S.timers.feed,tf=tfAdvance(tf0,Date.now());S.timers={...S.timers,feed:{...tf,cur:d.tside,used:[...tf.used,d.tside]}};saveTimers();renderTimer();return}
   if(el.id==='tStop'){stopFeedTimer();return}
   if(el.id==='tPause'){const tf=S.timers.feed;if(!tf)return;const now=Date.now();
-    S.timers={...S.timers,feed:tf.paused?{...tf,pausedMs:(tf.pausedMs||0)+(now-tf.paused),paused:null}:{...tf,paused:now}};saveTimers();renderTimer();return}
+    S.timers={...S.timers,feed:tf.paused?{...tf,pausedMs:(tf.pausedMs||0)+(now-tf.paused),paused:null,...(tf.acc?{since:now}:{})}:{...tfAdvance(tf,now),paused:now,...(tf.acc?{since:null}:{})}};saveTimers();renderTimer();return}
   if(el.id==='tCancel'){F.cancelAsk=1;renderTimer();return}
   if(el.id==='tCancelNo'){F.cancelAsk=0;renderTimer();return}
   if(el.id==='tCancelYes'){S.timers={...S.timers,feed:null};saveTimers();closeSheet();toast('הטיימר בוטל');return}
