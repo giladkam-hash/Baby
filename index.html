@@ -59,6 +59,8 @@
   --s-wet:#B3705A; --s-dirty:#A67A3A;
   color-scheme:dark;
 }
+.srow{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}.srow.tdy .sd{color:var(--ink);font-weight:700}.sd{width:66px;flex:none;color:var(--muted);white-space:nowrap}.sbar{flex:1;display:flex;min-height:24px;align-items:center}.sfill{display:flex;gap:2px}.sfill span{min-width:2em;text-align:center;font-size:12px;padding:4px 2px;border-radius:7px;color:var(--accent-ink);font-variant-numeric:tabular-nums}.sfill .sr{background:var(--accent)}.sfill .sl{background:var(--i-bottle)}.sn{color:var(--muted)}.srow .st{width:30px;text-align:start;flex:none}
+.sum2{display:flex;gap:10px}.sum2>div{flex:1;background:var(--bg);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}.sum2 b{font-size:24px;color:var(--ink)}.sum2 small{font-size:11px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px}.dot.r{background:var(--accent)}.dot.l{background:var(--i-bottle)}
 .bagbox{background:var(--surface);border:1px dashed var(--accent);border-radius:14px;padding:10px 14px;margin:8px 0;font-size:16px}.bagbox b{font-size:24px;color:var(--accent)}.bagbox small{display:block;color:var(--muted);font-size:12px}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -390,7 +392,7 @@ const round1=n=>Math.round(n*10)/10;
 const MOM=()=>(S.settings.momName||'').trim()||'אמא';
 /* minutes-before-feed alerts; several can be chosen (older settings kept a single number) */
 const leads=()=>{const s=S.settings;const a=Array.isArray(s.notifyLeads)?s.notifyLeads:(+s.notifyLead?[+s.notifyLead]:[]);return [...new Set(a.map(Number).filter(v=>v>0))].sort((x,y)=>y-x)};
-const DEF={notifyDue:true,notifyPain:false,appUrl:'',notifyLead:10,notifyWater:true,notifyMeds:true,ntfy:'',tz:'',mergeMin:40,momName:'',momExtra:[],name:'',birth:'',gapH:4,minWet:6,feedEvery:3,daily:[{id:'vitd',label:'ויטמין D',time:'09:00'}],meds:['ויטמין D'],lastVisit:'',features:{bottle:false,pump:false},momGap:{},water:{goal:0,ml:0,start:'07:00',end:'22:00'}};
+const DEF={notifyDue:true,notifyPain:false,appUrl:'',notifyLead:10,notifyWater:true,notifyMeds:true,ntfy:'',tz:'',mergeMin:40,momName:'',momExtra:[],name:'',birth:'',gapH:4,minWet:6,feedEvery:3,daily:[{id:'vitd',label:'ויטמין D',time:'09:00'}],meds:['ויטמין D'],lastVisit:'',features:{bottle:false,pump:false},bagCap:100,bagNight:20,bagDay:7,tummyGoal:0,momGap:{},water:{goal:0,ml:0,start:'07:00',end:'22:00'}};
 const S={days:{},questions:{},settings:{...DEF},timers:{feed:null,sleep:null},mode:'local'};
 const LS='babylog.v1';
 try{const raw=localStorage.getItem(LS);if(raw){const x=JSON.parse(raw);Object.assign(S,{days:x.days||{},questions:x.questions||{},settings:{...DEF,...(x.settings||{})},timers:x.timers||{feed:null,sleep:null}})}}catch(e){}
@@ -399,6 +401,8 @@ try{localOnly={...localOnly,...JSON.parse(localStorage.getItem(LS+'.ui')||'{}')}
 function persist(){try{localStorage.setItem(LS,JSON.stringify({days:S.days,questions:S.questions,settings:S.settings,timers:S.timers}))}catch(e){toast('הזיכרון בטלפון מלא. כדאי לחבר גיבוי לגוגל שיטס.')}}
 function persistUI(){try{localStorage.setItem(LS+'.ui',JSON.stringify(localOnly))}catch(e){}}
 const feat=k=>!!(S.settings.features||{})[k];
+const sleepOn=()=>(S.settings.features||{}).sleep!==false;
+const fo=k=>k==='sleep'?sleepOn():feat(k);
 const feedWord=()=>feat('bottle')?'האכלה':'הנקה';
 
 /* ---------- sync with Google Sheets (Apps Script web app) ---------- */
@@ -547,7 +551,7 @@ function desc(e){
   const p=[];
   if(e.type==='feed'){if(e.side)p.push(SIDE[e.side]);if(e.dur)p.push(durTxt(e.dur)+(feedPause(e)?' בפועל':''));const pz=feedPause(e);if(pz)p.push('השהייה '+durTxt(pz));if(e.sil==='1')p.push('עם פיטמה');if(e.rating)p.push(RATING[e.rating])}
   if(e.type==='bottle'){if(e.milk)p.push(MILK[e.milk]);if(e.ml)p.push(e.ml+' מ״ל')}
-  if(e.type==='pump'){if(e.side)p.push(SIDE[e.side]);if(e.ml)p.push(e.ml+' מ״ל');if(e.bag)p.push('שקית #'+e.bag+' · '+(e.bagKind==='n'?'לילה':'יום'))}
+  if(e.type==='pump'){if(e.side)p.push(SIDE[e.side]);if(e.ml)p.push(e.ml+' מ״ל');if(e.bag)p.push('שקית #'+e.bag+(e.bagKind?' · '+(e.bagKind==='n'?'לילה':'יום'):''))}
   if(e.type==='tummy'){if(e.dur)p.push(durTxt(e.dur))}
   if(e.type==='diaper'){p.push(diaperTxt(e)||KIND[e.kind]||'');if(e.color)p.push(colorName(e.color))}
   if(e.type==='sleep'){if(e.dur)p.push(durTxt(e.dur));if(e.end)p.push('עד '+hm(e.end))}
@@ -569,7 +573,7 @@ function dayText(k){
   if(feat('tummy')&&st.tummyMin)L.push('זמן בטן: '+durTxt(st.tummyMin));
   if(feat('pump')&&st.pumps)L.push('שאיבות: '+st.pumps+' · '+st.pumpMl+' מ״ל');
   L.push('חיתולים: '+st.diapers+' (רטובים '+st.wet+' · קקי '+st.dirty+')');
-  L.push('שינה: '+durTxt(st.sleepMin)+' ('+st.sleeps+' פעמים)');
+  if(sleepOn())L.push('שינה: '+durTxt(st.sleepMin)+' ('+st.sleeps+' פעמים)');
   if(st.meds.length)L.push('ניתן: '+st.meds.map(e=>e.name+' '+hm(e.t)).join(', '));
   if(st.water||wGoal())L.push('מים ל'+MOM()+': '+st.water+(wGoal()?' מתוך '+wGoal():'')+' בקבוקים'+(wSet().ml&&st.water?' (כ-'+st.water*wSet().ml+' מ״ל)':''));
   const mm=eventsOn(k).filter(e=>e.type==='mmed');if(mm.length)L.push('תרופות של '+MOM()+': '+mm.map(e=>[e.name,doseTxt(e),hm(e.t)].filter(Boolean).join(' ')).join(', '));
@@ -592,7 +596,7 @@ function visitText(fromKey){
   if(feat('bottle')&&all.bottles)L.push('• בקבוקים: '+round1(all.bottles/n)+' · '+Math.round(all.bottleMl/n)+' מ״ל');
   if(feat('pump')&&all.pumps)L.push('• שאיבות: '+round1(all.pumps/n)+' · '+Math.round(all.pumpMl/n)+' מ״ל');
   L.push('• חיתולים רטובים: '+round1(all.wet/n)+' · קקי: '+round1(all.dirty/n));
-  L.push('• שינה: '+durTxt(all.sleepMin/n));
+  if(sleepOn())L.push('• שינה: '+durTxt(all.sleepMin/n));
   const w=keys.flatMap(k=>eventsOn(k).filter(e=>e.type==='weight'));
   if(w.length){L.push('');L.push('משקלים שנרשמו:');w.forEach(e=>L.push('• '+new Date(e.t).toLocaleDateString('he-IL')+': '+e.kg+' ק״ג'))}
   L.push('');L.push('לפי ימים:');
@@ -638,12 +642,12 @@ function renderHome(){
   h+=remindersHTML();
   h+=painHTML();
   h+=waterHTML();
-  h+=`<div class="status">
+  h+=`<div class="status"${sleepOn()?'':' style="grid-template-columns:repeat(2,1fr)"'}>
     <div class="stat"><span>${feedWord()} אחרונה</span>${lf?(feedEnd(lf)>lf.t+6e4?`<b class="num">${agoS(lf.t)}<small>מתחילת ההנקה</small></b><b class="num">${agoS(feedEnd(lf))}<small>מסיום ההנקה</small></b>`:`<b class="num">${agoS(lf.t)}</b>`):'<b>—</b>'}${ns?`<span class="next">הצד הבא: ${SIDE[ns]}</span>`:`<span>${lf?T[lf.type].l:'עוד לא נרשם'}</span>`}</div>
     <div class="stat"><span>חיתול אחרון</span><b class="num">${ld?ago(ld.t).replace('לפני ',''):'—'}</b><span>${ld?KIND[ld.kind]:'עוד לא נרשם'}</span></div>
-    <div class="stat"><span>שינה</span><b class="num">${ts?'ישנה':ls?ago(ls.end||ls.t).replace('לפני ',''):'—'}</b><span>${ts?'מ-'+hm(ts.start):ls?'מאז שהתעוררה':'עוד לא נרשם'}</span></div>
+    ${sleepOn()?`<div class="stat"><span>שינה</span><b class="num">${ts?'ישנה':ls?ago(ls.end||ls.t).replace('לפני ',''):'—'}</b><span>${ts?'מ-'+hm(ts.start):ls?'מאז שהתעוררה':'עוד לא נרשם'}</span></div>`:''}
   </div>`;
-  const items=[['feed',lastOf(['feed'])],['bottle',lastOf(['bottle'])],['pump',lastOf(['pump'])],['diaper',ld],['sleep',ls],['q',null],['water',null],['weight',lastOf(['weight'])||lastWeight()],['tummy',lastOf(['tummy'])]].filter(([k])=>!(k==='bottle'||k==='pump'||k==='tummy')||feat(k));
+  const items=[['feed',lastOf(['feed'])],['bottle',lastOf(['bottle'])],['pump',lastOf(['pump'])],['diaper',ld],['sleep',ls],['q',null],['water',null],['weight',lastOf(['weight'])||lastWeight()],['tummy',lastOf(['tummy'])]].filter(([k])=>!(k==='bottle'||k==='pump'||k==='tummy')||feat(k)).filter(([k])=>k!=='sleep'||sleepOn());
   h+=`<div class="grid${items.length===4?' two':''}">${items.map(([k,e])=>{
     const live=(k==='feed'&&tf)||(k==='sleep'&&ts);
     if(k==='water'){const ws=waterState(),pct=ws.goal?Math.min(100,ws.cnt/ws.goal*100):0;
@@ -655,7 +659,7 @@ function renderHome(){
   h+=bagStockCard();
   h+=`<div class="more"><button type="button" data-open="med">+ ויטמין / תרופה לתינוקת</button><button type="button" data-open="mmed">+ תרופה ל${esc(MOM())}</button><button type="button" data-open="note">+ הערה</button></div>`;
   const k=dayKey(now),st=stats(eventsOn(k));
-  h+=`<div class="today">היום: <b class="num">${st.feeds}</b> הנקות · ${feat('bottle')?`<b class="num">${st.bottles}</b> בקבוקים · `:''}<b class="num">${st.wet}</b> רטובים · <b class="num">${st.dirty}</b> קקי · שינה <b class="num">${durTxt(st.sleepMin)}</b>
+  h+=`<div class="today">היום: <b class="num">${st.feeds}</b> הנקות · ${feat('bottle')?`<b class="num">${st.bottles}</b> בקבוקים · `:''}<b class="num">${st.wet}</b> רטובים · <b class="num">${st.dirty}</b> קקי${sleepOn()?` · שינה <b class="num">${durTxt(st.sleepMin)}</b>`:''}
    <div class="row" style="margin-top:10px"><button class="btn small" type="button" data-share="${k}">שיתוף סיכום יומי</button><button class="btn small" type="button" data-goto="log">ליומן המלא</button></div></div>`;
   const fl=flagsFor(k);
   if(fl.length)h+=`<div class="flags"><h3>לתשומת לב</h3><ul>${fl.map(f=>`<li>${esc(f)}</li>`).join('')}</ul><small>סימון כללי לפי מה שנרשם והספים שבהגדרות. זו לא אבחנה. אם משהו מדאיג, פנו לצוות הרפואי.</small></div>`;
@@ -742,7 +746,7 @@ function sysNotify(body,kind){
   if(kind&&S.settings[kind]===false)return;
   try{if('Notification' in window&&Notification.permission==='granted')new Notification('יומן התינוקת',{body})}catch(e){}
 }
-const APP_VER='2026.12.10-b',SRV_NEED='12';
+const APP_VER='2026.12.11-a',SRV_NEED='12';
 /* Health of the phone-notification chain, read from the sheet script (ntfy enabled only). Problems are shown on the home screen. */
 let health={issues:[],bad:0,at:0};
 async function ntfyHealth(){
@@ -804,8 +808,8 @@ function renderLog(){
   const k=logDay,list=eventsOn(k),st=stats(list),today=dayKey(Date.now());
   let h=`<div class="daynav"><button class="btn small" type="button" data-day="-1">→ קודם</button><h2><button type="button" class="daybtn" data-cal="1" aria-label="פתיחת לוח שנה">📅 ${dayLabel(k)}</button></h2><button class="btn small" type="button" data-day="1" ${k>=today?'disabled style="opacity:.4"':''}>הבא ←</button></div>`;
   if(k!==today)h+=`<div class="row" style="justify-content:center;margin:-4px 0 10px"><button class="btn small" type="button" data-caltoday="1">↩ קפיצה להיום</button></div>`;
-  h+=`<div class="tiles"><div class="tile"><b class="num">${st.feeds+st.bottles}</b><span>${feat('bottle')?'האכלות':'הנקות'}</span></div><div class="tile"><b class="num">${st.wet}</b><span>רטובים</span></div><div class="tile"><b class="num">${st.dirty}</b><span>קקי</span></div><div class="tile"><b class="num">${durTxt(st.sleepMin).replace(' ש׳','').replace(' דק׳','′')}</b><span>שינה</span></div></div>`;
-  h+=`<div class="card"><h2>ציר היום</h2>${timeline(list,k)}<div class="legend"><span><i style="background:var(--i-feed)"></i>הנקה</span>${feat('bottle')?'<span><i style="background:var(--i-bottle)"></i>בקבוק</span>':''}<span><i style="background:var(--i-diaper)"></i>חיתול</span><span><i style="background:var(--i-sleep)"></i>שינה</span></div></div>`;
+  h+=`<div class="tiles"><div class="tile"><b class="num">${st.feeds+st.bottles}</b><span>${feat('bottle')?'האכלות':'הנקות'}</span></div><div class="tile"><b class="num">${st.wet}</b><span>רטובים</span></div><div class="tile"><b class="num">${st.dirty}</b><span>קקי</span></div>${sleepOn()?`<div class="tile"><b class="num">${durTxt(st.sleepMin).replace(' ש׳','').replace(' דק׳','′')}</b><span>שינה</span></div>`:''}</div>`;
+  h+=`<div class="card"><h2>ציר היום</h2>${timeline(list,k)}<div class="legend"><span><i style="background:var(--i-feed)"></i>הנקה</span>${feat('bottle')?'<span><i style="background:var(--i-bottle)"></i>בקבוק</span>':''}<span><i style="background:var(--i-diaper)"></i>חיתול</span>${sleepOn()?'<span><i style="background:var(--i-sleep)"></i>שינה</span>':''}</div></div>`;
   const fl=flagsFor(k);if(fl.length)h+=`<div class="flags" style="margin-bottom:12px"><h3>לתשומת לב</h3><ul>${fl.map(f=>`<li>${esc(f)}</li>`).join('')}</ul><small>סימון כללי בלבד, לא אבחנה.</small></div>`;
   h+=feedTable(list);
   h+=`<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">רישומים (${list.length})</h2><button class="btn small" type="button" data-share="${k}">שיתוף סיכום</button></div>`;
@@ -830,7 +834,7 @@ function timeline(list,k){
   for(let h=0;h<=24;h+=3){const X=h/24*W;s+=`<line x1="${X}" x2="${X}" y1="0" y2="110" stroke="var(--line)" stroke-width="2"/><text x="${Math.min(W-16,Math.max(16,X))}" y="128" font-size="22" text-anchor="middle" fill="var(--muted)">${pad(h)}</text>`}
   const lane={feed:14,bottle:14,diaper:48,sleep:82};
   list.forEach(e=>{
-    if(e.type==='sleep'){const a=x(e.t),b=x(e.end||e.t+(e.dur||0)*6e4);s+=`<rect x="${a}" y="${lane.sleep}" width="${Math.max(6,b-a)}" height="22" rx="6" fill="var(--i-sleep)"><title>${hm(e.t)} שינה ${durTxt(e.dur)}</title></rect>`}
+    if(e.type==='sleep'){if(!sleepOn())return;const a=x(e.t),b=x(e.end||e.t+(e.dur||0)*6e4);s+=`<rect x="${a}" y="${lane.sleep}" width="${Math.max(6,b-a)}" height="22" rx="6" fill="var(--i-sleep)"><title>${hm(e.t)} שינה ${durTxt(e.dur)}</title></rect>`}
     else if(e.type==='feed'){const a=x(e.t),b=x(e.end||e.t+(e.dur||8)*6e4);s+=`<rect x="${a}" y="${lane.feed}" width="${Math.max(8,b-a)}" height="22" rx="6" fill="var(--i-feed)"><title>${hm(e.t)} הנקה</title></rect>`}
     else if(lane[e.type]!==undefined){s+=`<circle cx="${x(e.t)}" cy="${lane[e.type]+11}" r="9" fill="var(--i-${T[e.type].c})" stroke="var(--surface)" stroke-width="2"><title>${hm(e.t)} ${T[e.type].l}</title></circle>`}
   });
@@ -853,16 +857,16 @@ function renderTrends(){
    <div>דקות הנקה: <b class="num">${cmp(s=>s.feedMin,v=>Math.round(v))}</b></div>
    <div>רטובים: <b class="num">${cmp(s=>s.wet,round1)}</b></div>
    <div>קקי: <b class="num">${cmp(s=>s.dirty,round1)}</b></div>
-   <div>שינה: <b class="num">${cmp(s=>s.sleepMin,v=>durTxt(v))}</b></div>
+   ${sleepOn()?`<div>שינה: <b class="num">${cmp(s=>s.sleepMin,v=>durTxt(v))}</b></div>`:''}
    ${feat('bottle')?`<div>מ״ל בקבוק: <b class="num">${cmp(s=>s.bottleMl,v=>Math.round(v))}</b></div>`:''}</div></div>`;
   h+=chartCard('feeds',feat('bottle')?'האכלות ביום (הנקה + בקבוק)':'הנקות ביום',[{v:ss.map(s=>s.feeds+s.bottles),c:'var(--accent)'}],lbl,keys,v=>v);
   h+=chartCard('diapers','חיתולים ביום',[{n:'רטובים',v:ss.map(s=>s.wet),c:'var(--s-wet)'},{n:'קקי',v:ss.map(s=>s.dirty),c:'var(--s-dirty)'}],lbl,keys,v=>v);
-  h+=chartCard('sleep','שעות שינה ביום',[{v:ss.map(s=>round1(s.sleepMin/60)),c:'var(--i-sleep)'}],lbl,keys,v=>v+' ש׳');
+  if(sleepOn())h+=chartCard('sleep','שעות שינה ביום',[{v:ss.map(s=>round1(s.sleepMin/60)),c:'var(--i-sleep)'}],lbl,keys,v=>v+' ש׳');
   if(feat('bottle'))h+=chartCard('bottle','מ״ל בבקבוקים ביום',[{v:ss.map(s=>s.bottleMl),c:'var(--i-bottle)'}],lbl,keys,v=>v+' מ״ל');
   if(feat('tummy'))h+=chartCard('tummy','דקות זמן בטן ביום'+(tummyGoal()?' · יעד '+tummyGoal():''),[{v:ss.map(s=>s.tummyMin),c:'var(--i-sleep)'}],lbl,keys,v=>v+' דק׳');
   if(feat('pump'))h+=chartCard('pump','מ״ל בשאיבה ביום',[{v:ss.map(s=>s.pumpMl),c:'var(--i-pump)'}],lbl,keys,v=>v+' מ״ל');
   if(wGoal()||ss.some(s=>s.water))h+=chartCard('water','בקבוקי מים ביום ('+MOM()+')'+(wGoal()?' · יעד '+wGoal():''),[{v:ss.map(s=>s.water),c:'var(--i-bottle)'}],lbl,keys,v=>v+' בקבוקים');
-  h+=sideMinCard(keys,lbl);
+  h+=sideMinCard(keys);
   h+=pooCard();
   const sides=ss.reduce((a,s)=>({R:a.R+s.R,L:a.L+s.L,B:a.B+s.B}),{R:0,L:0,B:0});
   h+=`<div class="card"><h2>פיזור צדדים בהנקה</h2><div class="num">ימין ${sides.R} · שמאל ${sides.L} · שניהם ${sides.B}</div></div>`;
@@ -874,13 +878,24 @@ function tummySub(){const m=stats(eventsOn(dayKey(Date.now()))).tummyMin,g=tummy
 /* expressed-milk bags: running number to write on the bag, day or night bag */
 function allBags(){const o=[];for(const k in S.days)for(const id in S.days[k].ev){const e=S.days[k].ev[id];if(e&&!e.del&&e.type==='pump'&&e.bag)o.push(e)}return o}
 function nextBag(){return allBags().reduce((m,e)=>Math.max(m,+e.bag||0),0)+1}
-const bagKindAt=t=>{const h=new Date(t).getHours();return h>=20||h<7?'n':'d'};
+const bagSet=()=>({cap:+S.settings.bagCap||100,night:+S.settings.bagNight||20,day:+S.settings.bagDay||7});
+/* a day bag runs from the "day starts" hour to the "night starts" hour, a night bag from then to the next morning */
+function bagPeriod(t){const b=bagSet(),h=new Date(t).getHours();return (h>=b.night||h<b.day?'n':'d')+dayKey(t-b.day*36e5)}
+const bagKindAt=t=>bagPeriod(t)[0];
+/* every bag as one object: its pumps, amount so far, capacity */
+function bagList(){const m={};allBags().sort((a,b)=>a.t-b.t).forEach(e=>{(m[e.bag]=m[e.bag]||[]).push(e)});
+  return Object.keys(m).map(n=>{const evs=m[n],op=evs.find(e=>e.bagNew)||evs[0];
+    return {bag:+n,evs,first:evs[0],kind:op.bagKind||bagKindAt(evs[0].t),cap:+op.bagCap||bagSet().cap,ml:evs.reduce((a,e)=>a+(+e.ml||0),0),used:evs.some(e=>e.used)}})}
+/* the bag still being filled in the same day/night period as time t */
+function openBagFor(t){const per=bagPeriod(t);return bagList().filter(b=>!b.used&&bagPeriod(b.first.t)===per).sort((a,b)=>b.bag-a.bag)[0]||null}
+/* what happens to a pump of ml millilitres at time t: add to the open bag, or open a new one */
+function bagDecision(t,ml){const ob=openBagFor(t),mode=!ob?'new':(F&&F.bagSet?F.bagMode:(ob.ml+ml<=ob.cap?'add':'new'));return {ob,mode}}
 function bagStockCard(){
   if(!feat('pump'))return '';
-  const left=allBags().filter(e=>!e.used&&Date.now()-e.t<190*864e5).sort((a,b)=>a.bag-b.bag);
+  const left=bagList().filter(b=>!b.used&&Date.now()-b.first.t<190*864e5).sort((a,b)=>a.bag-b.bag);
   if(!left.length)return '';
-  const ml=left.reduce((a,e)=>a+(+e.ml||0),0);
-  return `<details class="card" style="margin:12px 0"><summary><b>מלאי חלב שאוב</b> · <span class="num">${left.length}</span> שקיות${ml?' · <span class="num">'+ml+'</span> מ״ל':''}</summary><ul class="list" style="margin-top:8px">${left.map(e=>`<li><span class="main"><b class="num">#${e.bag}</b> · ${e.bagKind==='n'?'לילה':'יום'}<div>${new Date(e.t).toLocaleDateString('he-IL')} ${hm(e.t)}${e.ml?' · '+e.ml+' מ״ל':''}</div></span><button class="btn small" type="button" data-bagused="${e.id}">נוצלה</button></li>`).join('')}</ul></details>`;
+  const ml=left.reduce((a,b)=>a+b.ml,0);
+  return `<details class="card" style="margin:12px 0"><summary><b>מלאי חלב שאוב</b> · <span class="num">${left.length}</span> שקיות${ml?' · <span class="num">'+ml+'</span> מ״ל':''}</summary><ul class="list" style="margin-top:8px">${left.map(b=>`<li><span class="main"><b class="num">#${b.bag}</b> · ${b.kind==='n'?'לילה':'יום'} · <span class="num">${b.ml}/${b.cap}</span> מ״ל<div>${new Date(b.first.t).toLocaleDateString('he-IL')} ${hm(b.first.t)} · ${b.evs.length} ${b.evs.length>1?'שאיבות':'שאיבה'}</div></span><button class="btn small" type="button" data-bagused="${b.bag}">נוצלה</button></li>`).join('')}</ul></details>`;
 }
 /* night mode: dim warm palette, per device */
 function applyNight(){const m=localOnly.night||'off',h=new Date().getHours(),on=m==='on'||(m==='auto'&&(h>=21||h<6)),r=document.documentElement;
@@ -889,13 +904,18 @@ applyNight();setInterval(applyNight,6e4);
 /* minutes per breast per day, optionally only with / without a silicone nipple shield */
 function sideMin(list,mode){const o={R:0,L:0,unk:0};for(const e of list){if(e.type!=='feed')continue;const sil=e.sil==='1';if(mode==='sil'&&!sil)continue;if(mode==='nosil'&&e.sil!=='0')continue;const dur=+e.dur||0;
   if(e.durR!=null||e.durL!=null){o.R+=+e.durR||0;o.L+=+e.durL||0}else if(e.side==='R'||e.side==='L')o[e.side]+=dur;else o.unk+=dur}return o}
-function sideMinCard(keys,lbl){
-  const per=keys.map(k=>sideMin(eventsOn(k),sideMode)),unk=per.reduce((a,x)=>a+x.unk,0),tot=per.reduce((a,x)=>a+x.R+x.L,0);
-  const seg=`<div class="seg" style="margin:0 0 8px">${[['nosil','ללא פיטמה'],['sil','עם פיטמה'],['all','סה״כ']].map(([v,l])=>`<button type="button" data-sm="${v}" class="${sideMode===v?'on':''}">${l}</button>`).join('')}</div>`;
-  let c=chartCard('sidemin','דקות הנקה לכל צד',[{n:'ימין',v:per.map(x=>x.R),c:'var(--accent)'},{n:'שמאל',v:per.map(x=>x.L),c:'var(--i-bottle)'}],lbl,keys,v=>v+' דק׳');
-  c=c.replace('</h2>','</h2>'+seg);
-  const un=sideMode==='all'?0:keys.reduce((a,k)=>a+eventsOn(k).filter(e=>e.type==='feed'&&e.sil!=='0'&&e.sil!=='1').reduce((x,e)=>x+(+e.dur||0),0),0),nb=un?` · ${un} דק׳ בהנקות שלא סומן בהן אם הייתה פיטמה נספרות רק ב״סה״כ״`:'';
-  return c.replace(/<\/div>$/,`<div class="note" style="margin-top:6px">סה״כ בתקופה: <b class="num">${tot}</b> דק׳${unk?` · עוד ${unk} דק׳ מהנקות משני צדדים בלי פירוט לא נכללו`:''}.${nb}</div></div>`);
+function sideMinCard(keys){
+  const per=keys.map(k=>sideMin(eventsOn(k),sideMode)),mx=Math.max(1,...per.map(x=>x.R+x.L)),unk=per.reduce((a,x)=>a+x.unk,0);
+  const days=per.filter(x=>x.R+x.L>0),sum=a=>a.reduce((t,x)=>t+x,0),aR=days.length?Math.round(sum(days.map(x=>x.R))/days.length):0,aL=days.length?Math.round(sum(days.map(x=>x.L))/days.length):0,pc=aR+aL?Math.round(aR/(aR+aL)*100):0;
+  const seg=`<div class="seg" style="margin:0 0 10px">${[['nosil','ללא פיטמה'],['sil','עם פיטמה'],['all','הכול']].map(([v,l])=>`<button type="button" data-sm="${v}" class="${sideMode===v?'on':''}">${l}</button>`).join('')}</div>`;
+  const rows=keys.map((k,i)=>{const x=per[i],d=keyToDate(k),tot=x.R+x.L,today=k===dayKey(Date.now());
+    return `<div class="srow${today?' tdy':''}"><span class="sd">${HD[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}</span><div class="sbar">${tot?`<div class="sfill" style="width:${tot/mx*100}%">${x.R?`<span class="sr" style="flex:${x.R}">${x.R}</span>`:''}${x.L?`<span class="sl" style="flex:${x.L}">${x.L}</span>`:''}</div>`:'<span class="sn">—</span>'}</div><b class="num st">${tot||''}</b></div>`}).join('');
+  const un=sideMode==='all'?0:keys.reduce((a,k)=>a+eventsOn(k).filter(e=>e.type==='feed'&&e.sil!=='0'&&e.sil!=='1').reduce((t,e)=>t+(+e.dur||0),0),0);
+  return `<div class="card"><h2>כמה זמן הנקתי מכל צד</h2>${seg}
+   <div class="sum2"><div><span class="dot r"></span>ימין<b class="num">${aR}</b><small>דק׳ ביום בממוצע</small></div><div><span class="dot l"></span>שמאל<b class="num">${aL}</b><small>דק׳ ביום בממוצע</small></div></div>
+   ${days.length?`<p class="note" style="margin:6px 0 10px">${pc}% מהזמן בצד ימין, ${100-pc}% בצד שמאל.</p>`:''}
+   ${days.length?rows:'<div class="empty">אין הנקות בתקופה הזאת עם הסימון שבחרתם.</div>'}
+   <p class="note" style="margin-top:8px">המספרים בתוך הפסים הם דקות. בכל שורה: צד ימין בצבע אחד וצד שמאל בצבע השני, והמספר מימין לפס הוא הסה״כ של אותו יום.${unk?` עוד ${unk} דק׳ מהנקות משני צדדים בלי פירוט לא נכללו.`:''}${un?` ${un} דק׳ בהנקות שלא סומן בהן אם הייתה פיטמה נספרות רק ב״הכול״.`:''}</p></div>`;
 }
 /* poop colour strip: one column per day, one block per poop, coloured by what was recorded */
 const POO_MILE=[[30,'30 יום'],[45,'45 יום'],[60,'60 יום'],[90,'3 חודשים'],[120,'4 חודשים'],[180,'6 חודשים'],[270,'9 חודשים'],[365,'שנה']];
@@ -1004,7 +1024,7 @@ function renderPrefs(){
    <label class="f" for="pBirth">תאריך לידה</label><input class="in" type="date" id="pBirth" value="${esc(s.birth)}">
    <label class="f" for="pMom">איך לקרוא לאמא באפליקציה</label><input class="in" id="pMom" value="${esc(s.momName||'')}" placeholder="אמא"></div>`;
   h+=`<div class="card" data-cat="general"><h2>סוגי דיווח</h2><p class="note" style="margin-top:0">מה שכבוי לא מופיע במסך הראשי ובדוחות. אפשר להפעיל בכל זמן.</p>
-   ${[['bottle','בקבוק'],['pump','שאיבה (עם מספר שקית)'],['tummy','זמן בטן']].map(([k,l])=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>${l}</span><div class="seg"><button type="button" data-feat="${k}" data-on="1" class="${feat(k)?'on':''}">פעיל</button><button type="button" data-feat="${k}" data-on="0" class="${feat(k)?'':'on'}">כבוי</button></div></div>`).join('')}${feat('tummy')?`<label class="f">יעד יומי לזמן בטן</label><div class="seg">${[0,15,30,45,60].map(v=>`<button type="button" data-tgoal="${v}" class="${tummyGoal()===v?'on':''}">${v?v+' דק׳':'ללא יעד'}</button>`).join('')}</div>`:''}</div>
+   ${[['sleep','שינה'],['bottle','בקבוק'],['pump','שאיבה ושקיות חלב'],['tummy','זמן בטן']].map(([k,l])=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>${l}</span><div class="seg"><button type="button" data-feat="${k}" data-on="1" class="${fo(k)?'on':''}">פעיל</button><button type="button" data-feat="${k}" data-on="0" class="${fo(k)?'':'on'}">כבוי</button></div></div>`).join('')}${feat('tummy')?`<label class="f">יעד יומי לזמן בטן</label><div class="seg">${[0,15,30,45,60].map(v=>`<button type="button" data-tgoal="${v}" class="${tummyGoal()===v?'on':''}">${v?v+' דק׳':'ללא יעד'}</button>`).join('')}</div><label class="f" for="pTGoal">או יעד אחר (דקות)</label><input class="in" type="number" inputmode="numeric" id="pTGoal" value="${tummyGoal()||''}" placeholder="למשל 25">`:''}${feat('pump')?`<label class="f">כמה מ״ל שקית (ברירת מחדל)</label><div class="seg">${[60,80,100,120,150,180].map(v=>`<button type="button" data-bset="bagCap:${v}" class="${bagSet().cap===v?'on':''}">${v}</button>`).join('')}</div><label class="f">שקית לילה נפתחת בשעה</label><div class="seg">${[18,19,20,21,22,23].map(v=>`<button type="button" data-bset="bagNight:${v}" class="${bagSet().night===v?'on':''}">${pad(v)}:00</button>`).join('')}</div><label class="f">שקית יום נפתחת בשעה</label><div class="seg">${[5,6,7,8,9].map(v=>`<button type="button" data-bset="bagDay:${v}" class="${bagSet().day===v?'on':''}">${pad(v)}:00</button>`).join('')}</div><p class="note">בתחילת כל יום ולילה השאיבה הראשונה פותחת שקית חדשה. בשאיבות הבאות האפליקציה שואלת אם להוסיף לשקית הפתוחה.</p>`:''}</div>
   <div class="card" data-cat="general"><h2>מצב לילה (בטלפון הזה)</h2><p class="note" style="margin-top:0">מסך כהה בגוון חם, כדי לא לסנוור בהנקות לילה.</p><div class="seg">${[['off','כבוי'],['auto','אוטומטי 21:00–06:00'],['on','תמיד']].map(([v,l])=>`<button type="button" data-night="${v}" class="${(localOnly.night||'off')===v?'on':''}">${l}</button>`).join('')}</div></div>`;
   h+=`<div class="card" data-cat="remind"><h2>תזכורות</h2>
    <label class="f">תזכורת ${feedWord()} אחרי</label><div class="seg" id="pEvery">${[0,2,2.5,3,3.5,4].map(v=>`<button type="button" data-every="${v}" class="${+s.feedEvery===v?'on':''}">${v?v+' ש׳':'כבוי'}</button>`).join('')}</div>
@@ -1240,8 +1260,15 @@ function renderReview(){
   if(F.type==='diaper'){const amt=(k,l)=>`<div class="amt"><span>${l}</span><div class="seg">${Object.entries(AMT).map(([v,t])=>`<button type="button" data-amt="${k}:${v}" class="${F.d[k]===v?'on':''}">${t}</button>`).join('')}</div></div>`;
     h+=`<div class="amts">${F.d.kind!=='poo'?amt('peeAmt','כמה פיפי? (לא חובה)'):''}${F.d.kind!=='pee'?amt('pooAmt','כמה קקי? (לא חובה)'):''}</div>`}
   if(F.type==='feed')h+=silRow(F.d.sil);
-  if(F.type==='pump'&&feat('pump')){if(!F.d.bag)F.d.bag=nextBag();if(!F.bkSet)F.d.bagKind=bagKindAt(e.t);
-    h+=`<div class="bagbox">שקית מספר <b class="num">#${F.d.bag}</b><small>אפשר לרשום את המספר על השקית</small></div><div class="silrow"><span>סוג שקית:</span><div class="seg"><button type="button" data-bk="d" class="${F.d.bagKind==='d'?'on':''}">יום</button><button type="button" data-bk="n" class="${F.d.bagKind==='n'?'on':''}">לילה</button></div></div>`}
+  if(F.type==='pump'&&feat('pump')){
+    const ml=+e.ml||0,{ob,mode}=bagDecision(e.t,ml);F.bagMode=mode;
+    if(mode==='new'){if(!F.d.bagCap)F.d.bagCap=bagSet().cap;if(!F.bkSet)F.d.bagKind=bagKindAt(e.t)}
+    if(ob)h+=`<h3 class="q" style="font-size:16px">לאיזו שקית להכניס את ${ml} המ״ל?</h3><div class="opts"><button type="button" class="opt${mode==='add'?' sel':''}" data-bm="add">הוספה לשקית #${ob.bag}<small>${ob.ml}/${ob.cap} ← ${ob.ml+ml} מ״ל</small></button><button type="button" class="opt${mode==='new'?' sel':''}" data-bm="new">שקית חדשה #${nextBag()}<small>${F.d.bagKind==='n'||bagKindAt(e.t)==='n'?'לילה':'יום'}</small></button></div>${mode==='add'&&ob.ml+ml>ob.cap?`<div class="warn">⚠️ השקית תעבור את הכמות שהגדרתם (${ob.ml+ml} מתוך ${ob.cap} מ״ל). אפשר לשמור בכל זאת.</div>`:''}`;
+    if(mode==='new'){
+      h+=`<div class="bagbox">${ob?'':`זו השאיבה הראשונה ב${bagKindAt(e.t)==='n'?'לילה':'יום'} הזה, נפתחת שקית חדשה<br>`}שקית מספר <b class="num">#${nextBag()}</b><small>אפשר לרשום את המספר על השקית</small></div>
+       <div class="silrow"><span>סוג שקית:</span><div class="seg"><button type="button" data-bk="d" class="${F.d.bagKind==='d'?'on':''}">יום</button><button type="button" data-bk="n" class="${F.d.bagKind==='n'?'on':''}">לילה</button></div></div>
+       <div class="silrow"><span>כמה מ״ל השקית:</span><div class="seg">${[...new Set([60,80,100,120,150,180,F.d.bagCap])].sort((a,b)=>a-b).map(v=>`<button type="button" data-bcap="${v}" class="${F.d.bagCap===v?'on':''}">${v}</button>`).join('')}</div></div>`}
+    else h+=`<div class="bagbox">שקית מספר <b class="num">#${ob.bag}</b><small>סה״כ בשקית אחרי השאיבה הזאת: ${ob.ml+ml} מתוך ${ob.cap} מ״ל</small></div>`}
   h+=noteBlock(tagStep);
   h+=`<div class="sh-foot"><button class="btn pri" type="button" id="rvSave" style="flex-basis:100%">✓ אישור ושמירה</button><button class="btn" type="button" id="shBack2">→ חזרה לשינוי</button><button class="btn dang" type="button" id="rvDel">מחיקת הדיווח</button></div>`;
   sheet.innerHTML=h;
@@ -1266,7 +1293,9 @@ function commit(extra){
   if(e.type==='mmed'&&e.name&&!momNames().includes(e.name)){S.settings={...S.settings,momExtra:[...(S.settings.momExtra||[]),e.name].slice(-10)};saveSettings()}
   if(!e.tags||!e.tags.length)delete e.tags;if(!e.note)delete e.note;if(!e.photos||!e.photos.length)delete e.photos;
   if(e.type==='feed'&&e.sil){localOnly.lastSil=e.sil;persistUI()}
-  if(e.type==='pump'&&feat('pump')){if(!e.bag||allBags().some(x=>+x.bag===+e.bag))e.bag=nextBag();if(!e.bagKind)e.bagKind=bagKindAt(e.t)}
+  if(e.type==='pump'&&feat('pump')){const {ob,mode}=bagDecision(e.t,+e.ml||0);
+    if(mode==='add'&&ob){e.bag=ob.bag;delete e.bagKind;delete e.bagCap;delete e.bagNew}
+    else{e.bag=nextBag();e.bagNew=true;e.bagKind=e.bagKind||bagKindAt(e.t);e.bagCap=e.bagCap||bagSet().cap}}
   putEvent(e);closeSheet();
   if(fromFeed){S.timers={...S.timers,feed:null};saveTimers()}
   if(fromSleep){S.timers={...S.timers,sleep:null};saveTimers()}
@@ -1400,7 +1429,7 @@ function renderEdit(){
   h+=`<label class="f" for="eT">${t==='sleep'?'נרדמה':'שעה'}</label><input class="in" type="datetime-local" id="eT" value="${dtLocal(e.t)}">`;
   if(t==='feed'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}"><label class="f">איך הייתה</label>${segH('rating',RATING,e.rating)}<label class="f">פיטמת סיליקון</label>${segH('sil',{'':'לא צוין','0':'ללא','1':'עם'},e.sil||'')}`}
   if(t==='bottle'){h+=`<label class="f">סוג</label>${segH('milk',MILK,e.milk)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">`}
-  if(t==='pump'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">${e.bag?`<label class="f">סוג שקית (#${e.bag})</label>${segH('bagKind',{d:'יום',n:'לילה'},e.bagKind||'d')}`:''}`}
+  if(t==='pump'){h+=`<label class="f">צד</label>${segH('side',SIDE,e.side)}<label class="f" for="eMl">כמות (מ״ל)</label><input class="in" type="number" inputmode="numeric" id="eMl" value="${e.ml||''}">${e.bag?`<label class="f" for="eBag">מספר שקית</label><input class="in" type="number" inputmode="numeric" id="eBag" value="${e.bag}">${e.bagNew?`<label class="f">סוג שקית</label>${segH('bagKind',{d:'יום',n:'לילה'},e.bagKind||'d')}<label class="f" for="eCap">כמה מ״ל השקית</label><input class="in" type="number" inputmode="numeric" id="eCap" value="${e.bagCap||bagSet().cap}">`:''}`:''}`}
   if(t==='tummy'){h+=`<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}">`}
   if(t==='diaper'){h+=`<label class="f">סוג</label>${segH('kind',KIND,e.kind)}<label class="f">כמות פיפי</label>${segH('peeAmt',{'':'לא צוין',...AMT},e.peeAmt||'')}<label class="f">כמות קקי</label>${segH('pooAmt',{'':'לא צוין',...AMT},e.pooAmt||'')}<label class="f">צבע</label>${segH('color',Object.fromEntries([['','ללא'],...COLORS.map(c=>[c[0],c[1]])]),e.color||'')}`}
   if(t==='sleep'){h+=`<label class="f" for="eDur">משך (דקות)</label><input class="in" type="number" inputmode="numeric" id="eDur" value="${e.dur||''}">`}
@@ -1422,6 +1451,7 @@ function readEdit(){
   if(v('eKg')!==undefined)e.kg=+v('eKg')||0;
   if(v('eName')!==undefined)e.name=v('eName').trim();
   if(v('eDose')!==undefined){e.dose=+v('eDose')||0;if(!e.dose){delete e.dose;delete e.unit}else if(!e.unit&&momDose(e.name))e.unit=momDose(e.name).u}
+  if(e.type==='pump'&&v('eBag')!==undefined){const nb=+v('eBag')||0;if(nb&&nb!==+e.bag){e.bag=nb;delete e.bagNew;delete e.bagKind;delete e.bagCap}else if(e.bagNew&&v('eCap')!==undefined)e.bagCap=+v('eCap')||e.bagCap}
   e.note=(v('eNote')||'').trim();
   if(e.type==='sleep'&&e.dur)e.end=e.t+e.dur*6e4;
   if(e.type==='feed'&&e.end&&e.dur)e.end=e.t+e.dur*6e4;
@@ -1453,7 +1483,10 @@ document.addEventListener('click',ev=>{
   if(d.tr){trendDays=+d.tr;renderTrends();return}
   if(d.sm){sideMode=d.sm;renderTrends();return}
   if(d.bk){F.d.bagKind=d.bk;F.bkSet=1;renderReview();return}
-  if(d.bagused){const e=findById(d.bagused);if(e){const old={...e};putEvent({...e,used:Date.now()});renderAll();toast('סומנה כנוצלה: שקית #'+e.bag,'ביטול',()=>{putEvent({...old});renderAll()})}return}
+  if(d.bm){F.bagMode=d.bm;F.bagSet=1;renderReview();return}
+  if(d.bcap){F.d.bagCap=+d.bcap;renderReview();return}
+  if(d.bset){const [k,v]=d.bset.split(':');S.settings={...S.settings,[k]:+v};saveSettings();renderPrefs();return}
+  if(d.bagused){const b=bagList().find(x=>x.bag===+d.bagused);if(b){const old={...b.first};putEvent({...b.first,used:Date.now()});renderAll();toast('סומנה כנוצלה: שקית #'+b.bag,'ביטול',()=>{putEvent({...old});renderAll()})}return}
   if(d.tgoal!==undefined){S.settings={...S.settings,tummyGoal:+d.tgoal};saveSettings();renderPrefs();return}
   if(d.night){localOnly.night=d.night;persistUI();applyNight();renderPrefs();return}
   if(d.pd){pooDays=+d.pd;renderTrends();return}
@@ -1578,6 +1611,7 @@ document.addEventListener('change',ev=>{
   if(el.id==='vFrom'){visitFrom=el.value||addDays(dayKey(Date.now()),-6);renderDoctor();return}
   if(el.id==='pName'){S.settings={...S.settings,name:el.value.trim()};saveSettings();return}
   if(el.id==='pMom'){S.settings={...S.settings,momName:el.value.trim()};saveSettings();return}
+  if(el.id==='pTGoal'){S.settings={...S.settings,tummyGoal:Math.max(0,+el.value||0)};saveSettings();return}
   if(el.id==='pBirth'){S.settings={...S.settings,birth:el.value};saveSettings();return}
   if(el.id==='pGap'){S.settings={...S.settings,gapH:+el.value||0};saveSettings();return}
   if(el.id==='pMerge'){S.settings={...S.settings,mergeMin:Math.max(0,+el.value||0)};saveSettings();return}
