@@ -112,9 +112,9 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
   });
   await test('trends: minutes per side by silicone mode, and unknown split is reported', async () => {
     const p = await newPage(); await p.evaluate(() => { const n = Date.now(); const f = (i, o) => putEvent({ id: 'f' + i, type: 'feed', t: n - i * 36e5, dur: 20, end: n - i * 36e5 + 20 * 6e4, tags: [], ...o });
-      f(1, { side: 'R', sil: '1' }); f(2, { side: 'L' }); f(3, { side: 'B', durR: 8, durL: 6, sil: '1' }); f(30, { side: 'B' }); });
+      f(1, { side: 'R', sil: '1' }); f(2, { side: 'L', sil: '0' }); f(40, { side: 'R' }); f(3, { side: 'B', durR: 8, durL: 6, sil: '1' }); f(30, { side: 'B' }); });
     const r = await p.evaluate(() => { const l = Object.values(S.days).flatMap(d => Object.values(d.ev)); return ['all', 'sil', 'nosil'].map(m => sideMin(l, m)); });
-    assert.deepStrictEqual(r[0], { R: 28, L: 26, unk: 20 }); assert.deepStrictEqual(r[1], { R: 28, L: 6, unk: 0 }); assert.deepStrictEqual(r[2], { R: 0, L: 20, unk: 20 });
+    assert.deepStrictEqual(r[0], { R: 48, L: 26, unk: 20 }); assert.deepStrictEqual(r[1], { R: 28, L: 6, unk: 0 }); assert.deepStrictEqual(r[2], { R: 0, L: 20, unk: 0 });
     await p.click('#tabs button:nth-child(3)'); await p.click('[data-sm="sil"]'); const t = await p.locator('#v-trends').textContent(); assert.ok(t.includes('דקות הנקה לכל צד') && t.includes('ללא פיטמה') && t.includes('עם פיטמה'));
     assert.deepStrictEqual(p.errs, []);
   });
@@ -129,6 +129,35 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
   await test('editing a two-sided feed keeps or drops the per-side minutes sensibly', async () => {
     const p = await newPage(); const r = await p.evaluate(() => { F = { edit: { type: 'feed', side: 'B', dur: 30, durR: 20, durL: 10, t: Date.now(), tags: [] } }; const a = readEdit(); const x = [a.durR, a.durL]; F.edit.side = 'R'; const b = readEdit(); return [x, b.durR]; });
     assert.deepStrictEqual(r[0], [20, 10]); assert.strictEqual(r[1], undefined);
+  });
+
+  await test('without-silicone counts only feeds explicitly marked without (old feeds stay unmarked)', async () => {
+    const p = await newPage(); const r = await p.evaluate(() => { const l = [{ type: 'feed', side: 'R', dur: 10 }, { type: 'feed', side: 'R', dur: 7, sil: '0' }, { type: 'feed', side: 'L', dur: 5, sil: '1' }]; return ['nosil', 'sil', 'all'].map(m => sideMin(l, m)); });
+    assert.deepStrictEqual(r, [{ R: 7, L: 0, unk: 0 }, { R: 0, L: 5, unk: 0 }, { R: 17, L: 5, unk: 0 }]);
+  });
+  await test('tummy time: feature toggle, flow saves minutes, home shows today vs goal', async () => {
+    const p = await newPage(); assert.strictEqual(await p.locator('[data-open="tummy"]').count(), 0);
+    await p.evaluate(() => { S.settings = { ...S.settings, features: { ...(S.settings.features || {}), tummy: true }, tummyGoal: 30 }; saveSettings(); renderAll(); });
+    await p.click('[data-open="tummy"]'); await p.click('[data-pick="10"]'); await p.click('#rvSave'); await p.waitForTimeout(400);
+    const e = await p.evaluate(() => Object.values(S.days).flatMap(d => Object.values(d.ev)).find(x => x.type === 'tummy')); assert.strictEqual(e.dur, 10);
+    assert.ok((await p.locator('[data-open="tummy"]').textContent()).includes('10/30'));
+    await p.click('#tabs button:nth-child(3)'); assert.ok((await p.locator('#v-trends').textContent()).includes('זמן בטן')); assert.deepStrictEqual(p.errs, []);
+  });
+  await test('milk bags: running number, day/night by time, stock list, mark as used', async () => {
+    const p = await newPage(); await p.evaluate(() => { S.settings = { ...S.settings, features: { ...(S.settings.features || {}), pump: true } }; saveSettings(); renderAll(); });
+    const save = async () => { await p.click('[data-open="pump"]'); await p.click('[data-pick="R"]'); await p.click('[data-pick="100"]'); await p.waitForSelector('.bagbox'); await p.click('#rvSave'); await p.waitForTimeout(300); };
+    await save(); await save();
+    const bags = await p.evaluate(() => allBags().map(e => [e.bag, e.bagKind]).sort()); assert.deepStrictEqual(bags.map(b => b[0]), [1, 2]); assert.ok(bags.every(b => b[1] === 'd' || b[1] === 'n'));
+    assert.ok((await p.locator('details.card').textContent()).includes('#2'));
+    await p.click('details.card summary'); await p.locator('[data-bagused]').first().click(); await p.waitForTimeout(300);
+    assert.strictEqual(await p.evaluate(() => allBags().filter(e => !e.used).length), 1);
+    await p.click('[data-open="pump"]'); await p.click('[data-pick="L"]'); await p.click('[data-pick="80"]'); await p.waitForSelector('.bagbox'); await p.click('[data-bk="n"]');
+    assert.ok((await p.locator('.bagbox').textContent()).includes('#3')); await p.click('#rvSave'); await p.waitForTimeout(300);
+    assert.strictEqual(await p.evaluate(() => allBags().find(e => e.bag === 3).bagKind), 'n'); assert.deepStrictEqual(p.errs, []);
+  });
+  await test('night mode switches the theme on and off', async () => {
+    const p = await newPage(); await p.evaluate(() => { localOnly.night = 'on'; applyNight(); }); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), 'night');
+    await p.evaluate(() => { localOnly.night = 'off'; applyNight(); }); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), undefined);
   });
   await browser.close(); server.close(); console.log(`\n${passed} passed`);
 })();
