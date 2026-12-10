@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>יומן התינוקת</title>
+<title>אוריאן</title>
 <meta name="theme-color" content="#2F6F6A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="יומן">
+<meta name="apple-mobile-web-app-title" content="אוריאן">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -744,9 +744,9 @@ function remindersHTML(){
 function sysNotify(body,kind){
   if(S.settings.ntfy)return;
   if(kind&&S.settings[kind]===false)return;
-  try{if('Notification' in window&&Notification.permission==='granted')new Notification('יומן התינוקת',{body})}catch(e){}
+  try{if('Notification' in window&&Notification.permission==='granted')new Notification('אוריאן',{body})}catch(e){}
 }
-const APP_VER='2026.12.11-a',SRV_NEED='12';
+const APP_VER='2026.12.11-b',SRV_NEED='12';
 /* Health of the phone-notification chain, read from the sheet script (ntfy enabled only). Problems are shown on the home screen. */
 let health={issues:[],bad:0,at:0};
 async function ntfyHealth(){
