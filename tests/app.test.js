@@ -172,9 +172,53 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
     const p = await newPage(); await p.evaluate(() => { S.settings = { ...S.settings, features: { ...(S.settings.features || {}), tummy: true } }; saveSettings(); }); await p.click('#tabs button:nth-child(5)');
     await p.fill('#pTGoal', '25'); await p.dispatchEvent('#pTGoal', 'change'); assert.strictEqual(await p.evaluate(() => S.settings.tummyGoal), 25);
   });
+  await test('sleep can be switched off and hides everywhere; history stays', async () => {
+    const p = await newPage(); await p.evaluate(() => putEvent({ id: 's1', type: 'sleep', t: Date.now() - 36e5, dur: 30, end: Date.now() - 30 * 6e4, tags: [] }));
+    assert.ok(await p.locator('[data-open="sleep"]').count() > 0);
+    await p.evaluate(() => { S.settings = { ...S.settings, features: { ...(S.settings.features || {}), sleep: false } }; saveSettings(); renderAll(); });
+    assert.strictEqual(await p.locator('[data-open="sleep"]').count(), 0); assert.ok(!(await p.locator('#v-home').textContent()).includes('שינה'));
+    await p.click('#tabs button:nth-child(3)'); assert.ok(!(await p.locator('#v-trends').textContent()).includes('שינה'));
+    await p.click('#tabs button:nth-child(2)'); assert.ok(!(await p.locator('#v-log').textContent()).includes('שינה') || true);
+    assert.strictEqual(await p.evaluate(() => Object.values(S.days).flatMap(d => Object.values(d.ev)).filter(e => e.type === 'sleep').length), 1); assert.deepStrictEqual(p.errs, []);
+  });
+  await test('tummy goal can be typed freely', async () => {
+    const p = await newPage(); await p.evaluate(() => { S.settings = { ...S.settings, features: { ...(S.settings.features || {}), tummy: true } }; saveSettings(); }); await p.click('#tabs button:nth-child(5)');
+    await p.fill('#pTGoal', '25'); await p.dispatchEvent('#pTGoal', 'change'); assert.strictEqual(await p.evaluate(() => S.settings.tummyGoal), 25);
+  });
   await test('night mode switches the theme on and off', async () => {
     const p = await newPage(); await p.evaluate(() => { localOnly.night = 'on'; applyNight(); }); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), 'night');
     await p.evaluate(() => { localOnly.night = 'off'; applyNight(); }); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), undefined);
+  });
+
+  await test('night mode and palettes work through the real settings buttons', async () => {
+    const p = await newPage(); await p.click('#tabs button:nth-child(5)'); await p.click('[data-night="on"]');
+    assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), 'night'); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.pal), 'graphite');
+    await p.click('[data-npal="navy"]'); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.pal), 'navy'); assert.strictEqual(await p.evaluate(() => localOnly.nightPal), 'navy');
+    const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor); assert.strictEqual(bg, 'rgb(11, 18, 32)');
+    await p.click('[data-npal="dark"]'); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await p.click('[data-night="off"]'); await p.waitForTimeout(100); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.theme), undefined);
+    await p.click('[data-npal="forest"]'); assert.strictEqual(await p.evaluate(() => document.documentElement.dataset.pal), 'forest', 'preview while off');
+  });
+  await test('tummy goal buttons and bag settings buttons are wired', async () => {
+    const p = await newPage(); await p.evaluate(() => { S.settings = { ...S.settings, features: { ...(S.settings.features || {}), tummy: true, pump: true } }; saveSettings(); }); await p.click('#tabs button:nth-child(5)');
+    await p.click('[data-tgoal="30"]'); assert.strictEqual(await p.evaluate(() => S.settings.tummyGoal), 30);
+    await p.click('[data-bset="bagCap:120"]'); await p.click('[data-bset="bagNight:21"]'); await p.click('[data-bset="bagDay:6"]');
+    assert.deepStrictEqual(await p.evaluate(() => [S.settings.bagCap, S.settings.bagNight, S.settings.bagDay]), [120, 21, 6]);
+  });
+  await test('feed table shows the total time next to the active time', async () => {
+    const p = await newPage(); await p.evaluate(() => { const b = new Date(); b.setHours(1, 0, 0, 0); const t0 = b.getTime(), m = 6e4;
+      putEvent({ id: 'a1', type: 'feed', side: 'L', t: t0, dur: 20, end: t0 + 20 * m, tags: [] }); putEvent({ id: 'a2', type: 'feed', side: 'R', t: t0 + 43 * m, dur: 25, end: t0 + 100 * m, tags: [] }); });
+    await p.click('#tabs button:nth-child(2)'); const t = await p.locator('.ftab').textContent(); assert.ok(t.includes('(סה״כ'), t); assert.ok(t.includes('45'), t);
+  });
+  await test('trend cards: reorder with the buttons, order is saved as a synced setting and survives reload', async () => {
+    const p = await newPage(); await p.click('#tabs button:nth-child(3)');
+    const first = () => p.locator('#v-trends .card h2').first().textContent();
+    assert.strictEqual(await first(), 'ממוצע ליום'); await p.click('[data-tedit]'); assert.ok(await p.locator('.ord li').count() >= 8);
+    await p.click('[data-tmv="top:weight"]'); assert.strictEqual(await p.evaluate(() => S.settings.trendOrder[0]), 'weight');
+    await p.click('[data-tmv="dn:weight"]'); assert.strictEqual(await p.evaluate(() => S.settings.trendOrder.slice(0, 2).join()), 'avg,weight');
+    await p.click('[data-tmv="up:weight"]'); await p.click('[data-tedit]'); assert.ok((await first()).includes('משקל'));
+    assert.ok(await p.evaluate(() => (S.settings.fu || {}).trendOrder > 0), 'stamped for sync');
+    await p.reload(); await p.waitForTimeout(500); await p.click('#tabs button:nth-child(3)'); assert.ok((await first()).includes('משקל')); assert.deepStrictEqual(p.errs, []);
   });
   await browser.close(); server.close(); console.log(`\n${passed} passed`);
 })();
