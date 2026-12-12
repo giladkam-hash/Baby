@@ -25,7 +25,7 @@ jobs:
       - name: הכנת קבצי האתר
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.webmanifest *.png apps-script .nojekyll _site/
+          cp -r index.html sw.js manifest.webmanifest *.png apps-script shortcut-test .nojekyll _site/
       - uses: actions/upload-pages-artifact@v3
       # GitHub sometimes doesn't list a just-uploaded artifact yet; a short wait avoids a failed deploy
       - name: המתנה קצרה
