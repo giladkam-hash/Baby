@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>בדיקת קישור</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="בדיקת קישור">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<style>
+body{font:17px system-ui,sans-serif;margin:0;padding:20px 16px 40px;background:#f4f4f6;color:#111}
+h1{font-size:20px;margin:0 0 6px}p{margin:6px 0 14px;color:#555;font-size:15px}
+label{display:block;font-size:14px;margin:12px 0 4px}
+input{width:100%;box-sizing:border-box;font-size:17px;padding:10px;border:1px solid #bbb;border-radius:10px}
+button{display:block;width:100%;font-size:18px;padding:16px;margin:12px 0;border:0;border-radius:14px;background:#2a6f63;color:#fff}
+button.alt{background:#555}
+a.btn{display:block;text-align:center;text-decoration:none;font-size:18px;padding:16px;margin:12px 0;border-radius:14px;background:#7a4;color:#fff}
+#log{white-space:pre-wrap;background:#fff;border-radius:10px;padding:10px;font-size:14px;min-height:80px;margin-top:16px}
+</style></head><body>
+<h1>בדיקת הפעלת קיצור</h1>
+<p>הבדיקה הזו נפרדת מהאפליקציה. היא בודקת אם iOS מבקש אישור או מעביר אפליקציה כשלוחצים מתוך אפליקציה שהוספה למסך הבית.</p>
+<label>שם הקיצור ב-Shortcuts (בדיוק כפי שהוא כתוב)</label>
+<input id="nm" value="שעון 3">
+<button id="b1">1. פתיחה עם window.location</button>
+<a class="btn" id="b2" href="#">2. פתיחה עם קישור רגיל</a>
+<button class="alt" id="b3">3. פתיחת Scriptable ישירות</button>
+<div id="log">לחץ על כפתור. אחרי שחוזרים לכאן, הלוג יראה מה קרה.</div>
+<script>
+const $=id=>document.getElementById(id),log=m=>{$('log').textContent=new Date().toLocaleTimeString('he-IL')+'  '+m+'\n'+$('log').textContent};
+const sc=()=>'shortcuts://run-shortcut?name='+encodeURIComponent($('nm').value.trim());
+$('b2').addEventListener('click',()=>{$('b2').href=sc();log('כפתור 2 נלחץ')});
+$('b1').addEventListener('click',()=>{log('כפתור 1 נלחץ');location.href=sc()});
+$('b3').addEventListener('click',()=>{log('כפתור 3 נלחץ');location.href='scriptable:///'});
+document.addEventListener('visibilitychange',()=>log('הדף '+(document.hidden?'נעלם (עברנו לאפליקציה אחרת)':'חזר')));
+log('standalone: '+(navigator.standalone===true?'כן (נפתח מהמסך הבית)':'לא (נפתח ב-Safari)'));
+</script></body></html>
