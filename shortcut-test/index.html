@@ -23,12 +23,22 @@ a.btn{display:block;text-align:center;text-decoration:none;font-size:18px;paddin
 <button id="b1">1. פתיחה עם window.location</button>
 <a class="btn" id="b2" href="#">2. פתיחה עם קישור רגיל</a>
 <button class="alt" id="b3">3. פתיחת Scriptable ישירות</button>
+<h1 style="margin-top:22px">ניסיונות חזרה אוטומטית</h1>
+<p>ניסוי א: הקיצור פותח את הכתובת הזו בסיום (x-success). בודקים אם חוזרים לאפליקציה המותקנת או נפתח Safari.</p>
+<button id="b4">4. קישור עם חזרה אוטומטית (x-success)</button>
+<p>ניסוי ב: קיצור נפרד שבסופו פעולת Open App. הכינו אותו לפי ההוראות.</p>
+<label>שם הקיצור השני</label>
+<input id="nm2" value="שעון חזרה">
+<button class="alt" id="b5">5. הרצת הקיצור השני</button>
 <div id="log">לחץ על כפתור. אחרי שחוזרים לכאן, הלוג יראה מה קרה.</div>
 <script>
 const $=id=>document.getElementById(id),log=m=>{$('log').textContent=new Date().toLocaleTimeString('he-IL')+'  '+m+'\n'+$('log').textContent};
 const sc=()=>'shortcuts://run-shortcut?name='+encodeURIComponent($('nm').value.trim());
 $('b2').addEventListener('click',()=>{$('b2').href=sc();log('כפתור 2 נלחץ')});
 $('b1').addEventListener('click',()=>{log('כפתור 1 נלחץ');location.href=sc()});
+$('b4').addEventListener('click',()=>{log('כפתור 4 נלחץ');const back=location.origin+location.pathname+'?back=1';location.href='shortcuts://x-callback-url/run-shortcut?name='+encodeURIComponent($('nm').value.trim())+'&x-success='+encodeURIComponent(back)});
+$('b5').addEventListener('click',()=>{log('כפתור 5 נלחץ');location.href='shortcuts://run-shortcut?name='+encodeURIComponent($('nm2').value.trim())});
+if(/[?&]back=1/.test(location.search))log('✅ הגענו דרך x-success (standalone: '+(navigator.standalone===true?'כן':'לא, נפתח ב-Safari')+')');
 $('b3').addEventListener('click',()=>{log('כפתור 3 נלחץ');location.href='scriptable:///'});
 document.addEventListener('visibilitychange',()=>log('הדף '+(document.hidden?'נעלם (עברנו לאפליקציה אחרת)':'חזר')));
 log('standalone: '+(navigator.standalone===true?'כן (נפתח מהמסך הבית)':'לא (נפתח ב-Safari)'));
