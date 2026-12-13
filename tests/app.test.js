@@ -220,5 +220,44 @@ let passed = 0; const test = async (name, fn) => { try { await fn(); passed++; c
     assert.ok(await p.evaluate(() => (S.settings.fu || {}).trendOrder > 0), 'stamped for sync');
     await p.reload(); await p.waitForTimeout(500); await p.click('#tabs button:nth-child(3)'); assert.ok((await first()).includes('משקל')); assert.deepStrictEqual(p.errs, []);
   });
+
+  await test('bath: report from home, day-based "last bath" text, can be switched off', async () => {
+    const p = await newPage(); assert.ok(await p.locator('[data-open="bath"]').count() === 1, 'bath button on by default');
+    assert.ok((await p.locator('[data-open="bath"]').textContent()).includes('+ מקלחת'));
+    await p.click('[data-open="bath"]'); await p.click('.opt.wide'); await p.click('#rvSave'); await p.waitForTimeout(300);
+    assert.strictEqual(await p.evaluate(() => recent(1).filter(e => e.type === 'bath').length), 1);
+    assert.ok((await p.locator('[data-open="bath"]').textContent()).includes('היום'));
+    await p.evaluate(() => { const y = keyToDate(addDays(dayKey(Date.now()), -1)); y.setHours(23, 30); putEvent({ id: 'b0', type: 'bath', t: y.getTime(), tags: [] });
+      for (const k in S.days) for (const id in S.days[k].ev) if (S.days[k].ev[id].type === 'bath' && id !== 'b0') S.days[k].ev[id].del = 1; renderHome(); });
+    assert.ok((await p.locator('[data-open="bath"]').textContent()).includes('אתמול'), 'calendar day, not 24h');
+    await p.evaluate(() => { S.days[dayKey(keyToDate(addDays(dayKey(Date.now()), -1)).getTime())].ev.b0.t = keyToDate(addDays(dayKey(Date.now()), -6)).getTime() + 36e5; });
+    await p.evaluate(() => { const k6 = addDays(dayKey(Date.now()), -6); putEvent({ id: 'b6', type: 'bath', t: keyToDate(k6).getTime() + 36e5, tags: [] }); for (const k in S.days) if (k !== k6 && S.days[k].ev.b0) delete S.days[k].ev.b0; renderHome(); });
+    assert.ok((await p.locator('[data-open="bath"]').textContent()).includes('לפני 6 ימים'), 'finds a bath older than 4 days');
+    await p.click('#tabs button:nth-child(5)'); await p.click('[data-feat="bath"][data-on="0"]'); await p.click('#tabs button:nth-child(1)');
+    assert.strictEqual(await p.locator('[data-open="bath"]').count(), 0); assert.deepStrictEqual(p.errs, []);
+  });
+  await test('feed table: gap column between merged sessions and the daily average', async () => {
+    const p = await newPage(); await p.evaluate(() => { const b = keyToDate(dayKey(Date.now())); b.setHours(1, 0, 0, 0); const t0 = b.getTime(), m = 6e4;
+      const f = (id, side, st, dur) => putEvent({ id, type: 'feed', side, t: t0 + st * m, dur, end: t0 + (st + dur) * m, tags: [] });
+      f('g1', 'L', 0, 20); f('g2', 'R', 25, 15); /* one session 01:00-01:40 */ f('g3', 'L', 160, 20); /* 03:40-04:00, gap 2:00 */ f('g4', 'R', 300, 20); /* 06:00, gap 2:00 */ f('g5', 'L', 420, 10); /* 08:00, gap 1:40 */ });
+    await p.click('#tabs button:nth-child(2)'); const rows = await p.locator('.ftab tbody tr:not(.part)').allTextContents();
+    assert.strictEqual(rows.length, 4, rows.join('|')); assert.ok(rows[1].includes('2:00') || rows[1].includes('2 ש'), rows[1]);
+    const foot = await p.locator('.ftab tfoot').textContent(); assert.ok(foot.includes('הפרש ממוצע'), foot);
+    assert.strictEqual(await p.evaluate(() => { const l = [...document.querySelectorAll('.ftab tfoot tr')].pop().querySelector('b').textContent; return l; }), await p.evaluate(() => durTxt(Math.round((120 + 120 + 100) / 3))));
+    assert.deepStrictEqual(p.errs, []);
+  });
+  await test('age: weeks first, then calendar months, then years', async () => {
+    const p = await newPage();
+    const age = (daysAgoKey) => p.evaluate(k => { S.settings.birth = k; return ageTxt(); }, daysAgoKey);
+    const k = (d) => p.evaluate(d => addDays(dayKey(Date.now()), -d), d);
+    assert.strictEqual(await age(await k(5)), 'בת 5 ימים');
+    assert.strictEqual(await age(await k(28)), await p.evaluate(() => { const b = keyToDate(addDays(dayKey(Date.now()), -28)), n = new Date(); const sameMonthDay = n.getDate() >= b.getDate() && n.getMonth() !== b.getMonth(); return sameMonthDay ? 'בת חודש · 4 שבועות' : 'בת 4 שבועות'; }));
+    const monthAgo = await p.evaluate(() => { const n = keyToDate(dayKey(Date.now())); n.setMonth(n.getMonth() - 1); return dayKey(n.getTime()); });
+    assert.ok((await age(monthAgo)).startsWith('בת חודש'), await age(monthAgo));
+    const exact = (mm) => p.evaluate(mm => { const n = keyToDate(dayKey(Date.now())); n.setMonth(n.getMonth() - mm); return dayKey(n.getTime()); }, mm);
+    assert.strictEqual(await age(await exact(5)), 'בת 5 חודשים');
+    assert.strictEqual(await age(await exact(14)), 'בת שנה וחודשיים');
+    assert.strictEqual(await age(await exact(24)), 'בת שנתיים');
+  });
   await browser.close(); server.close(); console.log(`\n${passed} passed`);
 })();
